@@ -1,0 +1,89 @@
+{
+  "seed": 42,
+  "vectors": [
+    {
+      "id": "english",
+      "label": "English Prose",
+      "text": "Dynamic chunking groups raw UTF-8 bytes into semantic representations without fixed vocabularies.",
+      "utf8ByteLength": 97,
+      "perturbations": {
+        "none": "Dynamic chunking groups raw UTF-8 bytes into semantic representations without fixed vocabularies.",
+        "remove_spaces": "Dynamicchunkinggroups raw UTF-8bytesintosemanticrepresentations withoutfixedvocabularies.",
+        "random_case": "DYnaMiC chUNkiNG groUPs RaW utf-8 byTEs InTO SEmaNtIC repRESEntatIoNs WITHOut FixEd VocAbulArIeS.",
+        "uppercase": "DYNAMIC CHUNKING GROUPS RAW UTF-8 BYTES INTO SEMANTIC REPRESENTATIONS WITHOUT FIXED VOCABULARIES.",
+        "drop_chars": "Dynamic chunking groups raw UTF-8 bytes ito seatc reprsentatns without fixed vocaulares.",
+        "repeat_chars": "Dynamic chunking grouups rraww UTTF-8 bbytes inttoo semantic repreesentaationnss wwithouut fixed voocabularies."
+      }
+    },
+    {
+      "id": "python",
+      "label": "Python Code",
+      "text": "def route_chunk(p_t: float, threshold: float = 0.5) -> bool:\n    return p_t >= threshold",
+      "utf8ByteLength": 88,
+      "perturbations": {
+        "none": "def route_chunk(p_t: float, threshold: float = 0.5) -> bool:\n    return p_t >= threshold",
+        "remove_spaces": "defroute_chunk(p_t: float, threshold: float = 0.5) -> bool:\n    returnp_t >= threshold",
+        "random_case": "dEf rOuTe_cHUnk(P_T: floAT, tHrESHOld: FLoAt = 0.5) -> BOOL:\n    reTuRN p_t >= tHREShold",
+        "uppercase": "DEF ROUTE_CHUNK(P_T: FLOAT, THRESHOLD: FLOAT = 0.5) -> BOOL:\n    RETURN P_T >= THRESHOLD",
+        "drop_chars": "def route_chunk(p_t: float, threshold: flot = 0.5) -> bool:\n    rtrn p_t >= tresold",
+        "repeat_chars": "def route_chunk(p_t:: flooatt, tthresshold: fllooat = 0.5) -> booll:\n    retuurn p__tt >>= threeshold"
+      }
+    },
+    {
+      "id": "json",
+      "label": "JSON Payload",
+      "text": "{\"model\": \"dsrt-hnet-0.02b\", \"compressionRatio\": 5.0, \"zeroEgress\": true}",
+      "utf8ByteLength": 73,
+      "perturbations": {
+        "none": "{\"model\": \"dsrt-hnet-0.02b\", \"compressionRatio\": 5.0, \"zeroEgress\": true}",
+        "remove_spaces": "{\"model\": \"dsrt-hnet-0.02b\", \"compressionRatio\": 5.0, \"zeroEgress\": true}",
+        "random_case": "{\"mOdeL\": \"dSrt-HNet-0.02B\", \"CompREsSiONrAtiO\": 5.0, \"ZeRoeGREss\": TrUE}",
+        "uppercase": "{\"MODEL\": \"DSRT-HNET-0.02B\", \"COMPRESSIONRATIO\": 5.0, \"ZEROEGRESS\": TRUE}",
+        "drop_chars": "{\"model\": \"dsrt-hnet-0.02b\", \"compressionRtio\": 5.0, \"zrEress\": tue}",
+        "repeat_chars": "{\"model\": \"dsrt-hnett-0..022b\"\", \"coompressiioonRatio\": 5.0, \"\"zeroEEgressss\"\": truee}"
+      }
+    },
+    {
+      "id": "hindi",
+      "label": "Hindi (UTF-8)",
+      "text": "भारत में कृत्रिम बुद्धिमत्ता के बिना टोकनाइज़र मॉडल तेजी से सीखते हैं।",
+      "utf8ByteLength": 188,
+      "perturbations": {
+        "none": "भारत में कृत्रिम बुद्धिमत्ता के बिना टोकनाइज़र मॉडल तेजी से सीखते हैं।",
+        "remove_spaces": "भारत में कृत्रिम बुद्धिमत्ता के बिना टोकनाइज़र मॉडल तेजी से सीखते हैं।",
+        "random_case": "भारत में कृत्रिम बुद्धिमत्ता के बिना टोकनाइज़र मॉडल तेजी से सीखते हैं।",
+        "uppercase": "भारत में कृत्रिम बुद्धिमत्ता के बिना टोकनाइज़र मॉडल तेजी से सीखते हैं।",
+        "drop_chars": "भारत में कृत्रिम बुद्धिमत्ता के बिना टोकनाइज़र मॉडल तेजी से सीखते हैं।",
+        "repeat_chars": "भारत में कृत्रिम बुद्धिमत्ता के बिना टोकनाइज़र मॉडल तेजी से सीखते हैं।"
+      }
+    },
+    {
+      "id": "bengali",
+      "label": "Bengali (UTF-8)",
+      "text": "বাংলা ভাষায় ডায়নামিক চাংকিং শব্দের সীমানা নিজেই নির্ণয় করে।",
+      "utf8ByteLength": 170,
+      "perturbations": {
+        "none": "বাংলা ভাষায় ডায়নামিক চাংকিং শব্দের সীমানা নিজেই নির্ণয় করে।",
+        "remove_spaces": "বাংলা ভাষায় ডায়নামিক চাংকিং শব্দের সীমানা নিজেই নির্ণয় করে।",
+        "random_case": "বাংলা ভাষায় ডায়নামিক চাংকিং শব্দের সীমানা নিজেই নির্ণয় করে।",
+        "uppercase": "বাংলা ভাষায় ডায়নামিক চাংকিং শব্দের সীমানা নিজেই নির্ণয় করে।",
+        "drop_chars": "বাংলা ভাষায় ডায়নামিক চাংকিং শব্দের সীমানা নিজেই নির্ণয় করে।",
+        "repeat_chars": "বাংলা ভাষায় ডায়নামিক চাংকিং শব্দের সীমানা নিজেই নির্ণয় করে।"
+      }
+    },
+    {
+      "id": "chinese",
+      "label": "Chinese (UTF-8)",
+      "text": "动态分块网络可以直接处理原始字节流并显著减少主网络计算量。",
+      "utf8ByteLength": 87,
+      "perturbations": {
+        "none": "动态分块网络可以直接处理原始字节流并显著减少主网络计算量。",
+        "remove_spaces": "动态分块网络可以直接处理原始字节流并显著减少主网络计算量。",
+        "random_case": "动态分块网络可以直接处理原始字节流并显著减少主网络计算量。",
+        "uppercase": "动态分块网络可以直接处理原始字节流并显著减少主网络计算量。",
+        "drop_chars": "动态分块网络可以直接处理原始字节流并显著减少主网络计算量。",
+        "repeat_chars": "动态分块网络可以直接处理原始字节流并显著减少主网络计算量。"
+      }
+    }
+  ]
+}

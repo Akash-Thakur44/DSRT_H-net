@@ -1,0 +1,518 @@
+[
+  {
+    "step": 0,
+    "trainBytesSeen": 0,
+    "valBpb": 8.2171,
+    "observedCompressionRatio": 0.4163
+  },
+  {
+    "step": 20,
+    "trainBytesSeen": 163840,
+    "valBpb": 4.2506,
+    "observedCompressionRatio": 0.4423
+  },
+  {
+    "step": 40,
+    "trainBytesSeen": 327680,
+    "valBpb": 2.8213,
+    "observedCompressionRatio": 0.3452
+  },
+  {
+    "step": 60,
+    "trainBytesSeen": 491520,
+    "valBpb": 2.1003,
+    "observedCompressionRatio": 0.3281
+  },
+  {
+    "step": 80,
+    "trainBytesSeen": 655360,
+    "valBpb": 1.7686,
+    "observedCompressionRatio": 0.3441
+  },
+  {
+    "step": 100,
+    "trainBytesSeen": 983040,
+    "valBpb": 2.8178,
+    "observedCompressionRatio": 0.3741
+  },
+  {
+    "step": 200,
+    "trainBytesSeen": 2621440,
+    "valBpb": 1.982,
+    "observedCompressionRatio": 0.4869
+  },
+  {
+    "step": 300,
+    "trainBytesSeen": 4259840,
+    "valBpb": 1.4902,
+    "observedCompressionRatio": 0.5358
+  },
+  {
+    "step": 400,
+    "trainBytesSeen": 5898240,
+    "valBpb": 1.2288,
+    "observedCompressionRatio": 0.5369
+  },
+  {
+    "step": 500,
+    "trainBytesSeen": 7536640,
+    "valBpb": 1.1012,
+    "observedCompressionRatio": 0.5107
+  },
+  {
+    "step": 600,
+    "trainBytesSeen": 9175040,
+    "valBpb": 1.023,
+    "observedCompressionRatio": 0.4942
+  },
+  {
+    "step": 700,
+    "trainBytesSeen": 10813440,
+    "valBpb": 0.9928,
+    "observedCompressionRatio": 0.4611
+  },
+  {
+    "step": 800,
+    "trainBytesSeen": 12451840,
+    "valBpb": 0.9274,
+    "observedCompressionRatio": 0.447
+  },
+  {
+    "step": 900,
+    "trainBytesSeen": 14090240,
+    "valBpb": 0.8887,
+    "observedCompressionRatio": 0.4373
+  },
+  {
+    "step": 1000,
+    "trainBytesSeen": 15728640,
+    "valBpb": 0.8626,
+    "observedCompressionRatio": 0.417
+  },
+  {
+    "step": 1100,
+    "trainBytesSeen": 17367040,
+    "valBpb": 0.8324,
+    "observedCompressionRatio": 0.4114
+  },
+  {
+    "step": 1200,
+    "trainBytesSeen": 19005440,
+    "valBpb": 0.8232,
+    "observedCompressionRatio": 0.3915
+  },
+  {
+    "step": 1300,
+    "trainBytesSeen": 20643840,
+    "valBpb": 0.8006,
+    "observedCompressionRatio": 0.3849
+  },
+  {
+    "step": 1400,
+    "trainBytesSeen": 22282240,
+    "valBpb": 0.7873,
+    "observedCompressionRatio": 0.3788
+  },
+  {
+    "step": 1500,
+    "trainBytesSeen": 23920640,
+    "valBpb": 0.7898,
+    "observedCompressionRatio": 0.3618
+  },
+  {
+    "step": 1600,
+    "trainBytesSeen": 25559040,
+    "valBpb": 0.767,
+    "observedCompressionRatio": 0.3719
+  },
+  {
+    "step": 1700,
+    "trainBytesSeen": 27197440,
+    "valBpb": 0.7612,
+    "observedCompressionRatio": 0.3656
+  },
+  {
+    "step": 1800,
+    "trainBytesSeen": 28835840,
+    "valBpb": 0.7548,
+    "observedCompressionRatio": 0.3652
+  },
+  {
+    "step": 1900,
+    "trainBytesSeen": 30474240,
+    "valBpb": 0.7458,
+    "observedCompressionRatio": 0.3568
+  },
+  {
+    "step": 2000,
+    "trainBytesSeen": 32112640,
+    "valBpb": 0.7439,
+    "observedCompressionRatio": 0.3447
+  },
+  {
+    "step": 2100,
+    "trainBytesSeen": 33751040,
+    "valBpb": 0.7301,
+    "observedCompressionRatio": 0.3575
+  },
+  {
+    "step": 2200,
+    "trainBytesSeen": 35389440,
+    "valBpb": 0.7225,
+    "observedCompressionRatio": 0.3547
+  },
+  {
+    "step": 2300,
+    "trainBytesSeen": 37027840,
+    "valBpb": 0.7098,
+    "observedCompressionRatio": 0.348
+  },
+  {
+    "step": 2400,
+    "trainBytesSeen": 38666240,
+    "valBpb": 0.7075,
+    "observedCompressionRatio": 0.3536
+  },
+  {
+    "step": 2500,
+    "trainBytesSeen": 40304640,
+    "valBpb": 0.7014,
+    "observedCompressionRatio": 0.3464
+  },
+  {
+    "step": 2600,
+    "trainBytesSeen": 41943040,
+    "valBpb": 0.6941,
+    "observedCompressionRatio": 0.3491
+  },
+  {
+    "step": 2700,
+    "trainBytesSeen": 43581440,
+    "valBpb": 0.6961,
+    "observedCompressionRatio": 0.3412
+  },
+  {
+    "step": 2800,
+    "trainBytesSeen": 45219840,
+    "valBpb": 0.6822,
+    "observedCompressionRatio": 0.3369
+  },
+  {
+    "step": 2900,
+    "trainBytesSeen": 46858240,
+    "valBpb": 0.6832,
+    "observedCompressionRatio": 0.3375
+  },
+  {
+    "step": 3000,
+    "trainBytesSeen": 48496640,
+    "valBpb": 0.6744,
+    "observedCompressionRatio": 0.3375
+  },
+  {
+    "step": 3100,
+    "trainBytesSeen": 50135040,
+    "valBpb": 0.6696,
+    "observedCompressionRatio": 0.3342
+  },
+  {
+    "step": 3200,
+    "trainBytesSeen": 51773440,
+    "valBpb": 0.6682,
+    "observedCompressionRatio": 0.3289
+  },
+  {
+    "step": 3300,
+    "trainBytesSeen": 53411840,
+    "valBpb": 0.6627,
+    "observedCompressionRatio": 0.3317
+  },
+  {
+    "step": 3400,
+    "trainBytesSeen": 55050240,
+    "valBpb": 0.6629,
+    "observedCompressionRatio": 0.3287
+  },
+  {
+    "step": 3500,
+    "trainBytesSeen": 56688640,
+    "valBpb": 0.654,
+    "observedCompressionRatio": 0.3331
+  },
+  {
+    "step": 3600,
+    "trainBytesSeen": 58327040,
+    "valBpb": 0.6543,
+    "observedCompressionRatio": 0.3298
+  },
+  {
+    "step": 3700,
+    "trainBytesSeen": 59965440,
+    "valBpb": 0.6553,
+    "observedCompressionRatio": 0.3314
+  },
+  {
+    "step": 3800,
+    "trainBytesSeen": 61603840,
+    "valBpb": 0.6432,
+    "observedCompressionRatio": 0.3367
+  },
+  {
+    "step": 3900,
+    "trainBytesSeen": 63242240,
+    "valBpb": 0.6431,
+    "observedCompressionRatio": 0.3333
+  },
+  {
+    "step": 4000,
+    "trainBytesSeen": 64880640,
+    "valBpb": 0.6405,
+    "observedCompressionRatio": 0.3278
+  },
+  {
+    "step": 4100,
+    "trainBytesSeen": 66519040,
+    "valBpb": 0.6351,
+    "observedCompressionRatio": 0.3347
+  },
+  {
+    "step": 4200,
+    "trainBytesSeen": 68157440,
+    "valBpb": 0.6323,
+    "observedCompressionRatio": 0.3263
+  },
+  {
+    "step": 4300,
+    "trainBytesSeen": 69795840,
+    "valBpb": 0.633,
+    "observedCompressionRatio": 0.3284
+  },
+  {
+    "step": 4400,
+    "trainBytesSeen": 71434240,
+    "valBpb": 0.6283,
+    "observedCompressionRatio": 0.3286
+  },
+  {
+    "step": 4500,
+    "trainBytesSeen": 73072640,
+    "valBpb": 0.6274,
+    "observedCompressionRatio": 0.323
+  },
+  {
+    "step": 4600,
+    "trainBytesSeen": 74711040,
+    "valBpb": 0.6213,
+    "observedCompressionRatio": 0.3257
+  },
+  {
+    "step": 4700,
+    "trainBytesSeen": 76349440,
+    "valBpb": 0.6133,
+    "observedCompressionRatio": 0.3288
+  },
+  {
+    "step": 4800,
+    "trainBytesSeen": 77987840,
+    "valBpb": 0.6152,
+    "observedCompressionRatio": 0.3217
+  },
+  {
+    "step": 4900,
+    "trainBytesSeen": 79626240,
+    "valBpb": 0.6148,
+    "observedCompressionRatio": 0.3269
+  },
+  {
+    "step": 5000,
+    "trainBytesSeen": 81264640,
+    "valBpb": 0.6087,
+    "observedCompressionRatio": 0.329
+  },
+  {
+    "step": 5100,
+    "trainBytesSeen": 82903040,
+    "valBpb": 0.6114,
+    "observedCompressionRatio": 0.3229
+  },
+  {
+    "step": 5200,
+    "trainBytesSeen": 84541440,
+    "valBpb": 0.6133,
+    "observedCompressionRatio": 0.3159
+  },
+  {
+    "step": 5300,
+    "trainBytesSeen": 86179840,
+    "valBpb": 0.6085,
+    "observedCompressionRatio": 0.3221
+  },
+  {
+    "step": 5400,
+    "trainBytesSeen": 87818240,
+    "valBpb": 0.6086,
+    "observedCompressionRatio": 0.3186
+  },
+  {
+    "step": 5500,
+    "trainBytesSeen": 89456640,
+    "valBpb": 0.6006,
+    "observedCompressionRatio": 0.3235
+  },
+  {
+    "step": 5600,
+    "trainBytesSeen": 91095040,
+    "valBpb": 0.6,
+    "observedCompressionRatio": 0.3243
+  },
+  {
+    "step": 5700,
+    "trainBytesSeen": 92733440,
+    "valBpb": 0.5986,
+    "observedCompressionRatio": 0.3245
+  },
+  {
+    "step": 5800,
+    "trainBytesSeen": 94371840,
+    "valBpb": 0.5953,
+    "observedCompressionRatio": 0.3231
+  },
+  {
+    "step": 5900,
+    "trainBytesSeen": 96010240,
+    "valBpb": 0.5945,
+    "observedCompressionRatio": 0.3195
+  },
+  {
+    "step": 6000,
+    "trainBytesSeen": 97648640,
+    "valBpb": 0.5892,
+    "observedCompressionRatio": 0.3209
+  },
+  {
+    "step": 6100,
+    "trainBytesSeen": 99287040,
+    "valBpb": 0.5936,
+    "observedCompressionRatio": 0.3159
+  },
+  {
+    "step": 6200,
+    "trainBytesSeen": 100925440,
+    "valBpb": 0.5896,
+    "observedCompressionRatio": 0.3177
+  },
+  {
+    "step": 6300,
+    "trainBytesSeen": 102563840,
+    "valBpb": 0.5897,
+    "observedCompressionRatio": 0.3181
+  },
+  {
+    "step": 6400,
+    "trainBytesSeen": 104202240,
+    "valBpb": 0.5891,
+    "observedCompressionRatio": 0.3149
+  },
+  {
+    "step": 6500,
+    "trainBytesSeen": 105840640,
+    "valBpb": 0.5855,
+    "observedCompressionRatio": 0.3177
+  },
+  {
+    "step": 6600,
+    "trainBytesSeen": 107479040,
+    "valBpb": 0.5818,
+    "observedCompressionRatio": 0.3148
+  },
+  {
+    "step": 6700,
+    "trainBytesSeen": 109117440,
+    "valBpb": 0.5839,
+    "observedCompressionRatio": 0.3136
+  },
+  {
+    "step": 6800,
+    "trainBytesSeen": 110755840,
+    "valBpb": 0.5814,
+    "observedCompressionRatio": 0.3149
+  },
+  {
+    "step": 6900,
+    "trainBytesSeen": 112394240,
+    "valBpb": 0.5802,
+    "observedCompressionRatio": 0.3165
+  },
+  {
+    "step": 7000,
+    "trainBytesSeen": 114032640,
+    "valBpb": 0.5785,
+    "observedCompressionRatio": 0.3149
+  },
+  {
+    "step": 7100,
+    "trainBytesSeen": 115671040,
+    "valBpb": 0.58,
+    "observedCompressionRatio": 0.314
+  },
+  {
+    "step": 7200,
+    "trainBytesSeen": 117309440,
+    "valBpb": 0.5749,
+    "observedCompressionRatio": 0.315
+  },
+  {
+    "step": 7300,
+    "trainBytesSeen": 118947840,
+    "valBpb": 0.5774,
+    "observedCompressionRatio": 0.3141
+  },
+  {
+    "step": 7400,
+    "trainBytesSeen": 120586240,
+    "valBpb": 0.5777,
+    "observedCompressionRatio": 0.3122
+  },
+  {
+    "step": 7500,
+    "trainBytesSeen": 122224640,
+    "valBpb": 0.5736,
+    "observedCompressionRatio": 0.314
+  },
+  {
+    "step": 7600,
+    "trainBytesSeen": 123863040,
+    "valBpb": 0.5762,
+    "observedCompressionRatio": 0.3109
+  },
+  {
+    "step": 7617,
+    "trainBytesSeen": 124125184,
+    "valBpb": 0.575,
+    "observedCompressionRatio": 0.3128
+  },
+  {
+    "step": 7700,
+    "trainBytesSeen": 125485056,
+    "valBpb": 0.5749,
+    "observedCompressionRatio": 0.3112
+  },
+  {
+    "step": 7800,
+    "trainBytesSeen": 127123456,
+    "valBpb": 0.5731,
+    "observedCompressionRatio": 0.3134
+  },
+  {
+    "step": 7900,
+    "trainBytesSeen": 128761856,
+    "valBpb": 0.5729,
+    "observedCompressionRatio": 0.3118
+  },
+  {
+    "step": 8000,
+    "trainBytesSeen": 130400256,
+    "valBpb": 0.5712,
+    "observedCompressionRatio": 0.3114
+  }
+]
