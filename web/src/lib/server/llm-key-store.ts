@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 
@@ -6,6 +9,7 @@ import { LLM_PROVIDER_LIST, LLM_PROVIDERS, type LlmProviderId } from "@/lib/llm-
 
 const SESSION_COOKIE = "hnet_llm_sid";
 const VAULT_COOKIE = "hnet_llm_vault";
+const SECRET_FILE = path.join(os.tmpdir(), "noitra-v5-hnet-vault.secret");
 
 type KeyMap = Partial<Record<LlmProviderId, string>>;
 
@@ -17,13 +21,31 @@ interface GlobalVaultState {
 const g = globalThis as unknown as GlobalVaultState;
 
 function getSecretKey(): Buffer {
-  if (!g.__hnetVaultSecret) {
-    const envSecret = process.env.LLM_KEY_SECRET;
-    g.__hnetVaultSecret = envSecret
-      ? crypto.createHash("sha256").update(envSecret).digest()
-      : crypto.randomBytes(32);
+  if (g.__hnetVaultSecret) {
+    return g.__hnetVaultSecret;
   }
-  return g.__hnetVaultSecret;
+  const envSecret = process.env.LLM_KEY_SECRET;
+  if (envSecret) {
+    g.__hnetVaultSecret = crypto.createHash("sha256").update(envSecret).digest();
+    return g.__hnetVaultSecret;
+  }
+  // Persist local random 32-byte key in os.tmpdir() so Next.js dev/HMR/restarts never invalidate HttpOnly cookies
+  try {
+    if (fs.existsSync(SECRET_FILE)) {
+      const hex = fs.readFileSync(SECRET_FILE, "utf8").trim();
+      if (/^[a-f0-9]{64}$/.test(hex)) {
+        g.__hnetVaultSecret = Buffer.from(hex, "hex");
+        return g.__hnetVaultSecret;
+      }
+    }
+    const fresh = crypto.randomBytes(32);
+    fs.writeFileSync(SECRET_FILE, fresh.toString("hex"), { mode: 0o600 });
+    g.__hnetVaultSecret = fresh;
+    return fresh;
+  } catch {
+    g.__hnetVaultSecret = crypto.randomBytes(32);
+    return g.__hnetVaultSecret;
+  }
 }
 
 function getMemoryStore(): Map<string, KeyMap> {
@@ -79,10 +101,12 @@ export function maskApiKey(key: string): string {
 export async function readSessionVault(): Promise<{ sessionId: string; keys: KeyMap }> {
   const jar = await cookies();
   const existingSid = jar.get(SESSION_COOKIE)?.value;
-  const sessionId = existingSid && /^[a-f0-9]{32}$/.test(existingSid)
-    ? existingSid
-    : crypto.randomBytes(16).toString("hex");
+  const sessionId =
+    existingSid && /^[a-f0-9]{32}$/.test(existingSid)
+      ? existingSid
+      : crypto.randomBytes(16).toString("hex");
 
+  // Always prefer decrypting the HttpOnly cookie if memory store doesn't have this session yet
   const mem = getMemoryStore();
   let keys = mem.get(sessionId);
   if (!keys) {

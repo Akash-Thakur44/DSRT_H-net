@@ -1,4 +1,4 @@
-import type { LlmProviderId } from "@/lib/llm-providers";
+import { LLM_PROVIDERS, type LlmModelOption, type LlmProviderId } from "@/lib/llm-providers";
 
 export interface ProviderTokenCountResult {
   provider: LlmProviderId;
@@ -58,10 +58,144 @@ async function parseJsonOrThrow(res: Response, providerLabel: string): Promise<R
         ? errObj
         : typeof errObj?.message === "string"
           ? errObj.message
-          : rawText.slice(0, 240);
+          : typeof parsed.message === "string"
+            ? parsed.message
+            : rawText.slice(0, 240);
     throw new Error(`${providerLabel} API (${res.status}): ${detail}`);
   }
   return parsed;
+}
+
+export async function fetchLiveProviderModels(params: {
+  provider: LlmProviderId;
+  apiKey: string | null;
+}): Promise<{ models: LlmModelOption[]; source: "live_api" | "fallback" }> {
+  const { provider, apiKey } = params;
+  const fallback = LLM_PROVIDERS[provider].models;
+
+  try {
+    if (provider === "openrouter") {
+      const headers: Record<string, string> = {};
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      const res = await fetch("https://openrouter.ai/api/v1/models", { headers });
+      if (!res.ok) return { models: fallback, source: "fallback" };
+      const data = (await res.json()) as {
+        data?: Array<{ id?: string; name?: string; pricing?: { prompt?: string } }>;
+      };
+      const items = data.data ?? [];
+      const freeModels: LlmModelOption[] = [];
+      const popularPaid: LlmModelOption[] = [];
+      for (const m of items) {
+        if (!m.id) continue;
+        const isFree = m.id === "openrouter/free" || m.id.endsWith(":free");
+        if (isFree) {
+          freeModels.push({
+            id: m.id,
+            label: `${m.name || m.id} (Free)`,
+            isFree: true,
+            inputPer1MUsd: 0,
+          });
+        } else if (
+          m.id === "openai/gpt-4o-mini" ||
+          m.id === "google/gemini-2.5-flash" ||
+          m.id === "anthropic/claude-haiku-4.5" ||
+          m.id === "meta-llama/llama-3.3-70b-instruct"
+        ) {
+          const pricePerTok = Number(m.pricing?.prompt ?? 0);
+          popularPaid.push({
+            id: m.id,
+            label: m.name || m.id,
+            isFree: false,
+            inputPer1MUsd: Number((pricePerTok * 1_000_000).toFixed(3)),
+          });
+        }
+      }
+      // Put openrouter/free at the top
+      freeModels.sort((a, b) => (a.id === "openrouter/free" ? -1 : b.id === "openrouter/free" ? 1 : a.id.localeCompare(b.id)));
+      const combined = [...freeModels, ...popularPaid];
+      return combined.length > 0 ? { models: combined, source: "live_api" } : { models: fallback, source: "fallback" };
+    }
+
+    if (!apiKey) {
+      return { models: fallback, source: "fallback" };
+    }
+
+    if (provider === "gemini") {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", {
+        headers: { "x-goog-api-key": apiKey },
+      });
+      if (!res.ok) return { models: fallback, source: "fallback" };
+      const data = (await res.json()) as {
+        models?: Array<{ name?: string; displayName?: string; supportedGenerationMethods?: string[] }>;
+      };
+      const live = (data.models ?? [])
+        .filter(
+          (m) =>
+            m.name?.startsWith("models/gemini") &&
+            (m.supportedGenerationMethods?.includes("generateContent") ?? false),
+        )
+        .map((m) => ({
+          id: m.name!.replace(/^models\//, ""),
+          label: m.displayName || m.name!.replace(/^models\//, ""),
+        }));
+      return live.length > 0 ? { models: live, source: "live_api" } : { models: fallback, source: "fallback" };
+    }
+
+    if (provider === "claude") {
+      const res = await fetch("https://api.anthropic.com/v1/models", {
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+      });
+      if (!res.ok) return { models: fallback, source: "fallback" };
+      const data = (await res.json()) as {
+        data?: Array<{ id?: string; display_name?: string }>;
+      };
+      const live = (data.data ?? [])
+        .filter((m) => Boolean(m.id))
+        .map((m) => ({
+          id: m.id!,
+          label: m.display_name || m.id!,
+        }));
+      return live.length > 0 ? { models: live, source: "live_api" } : { models: fallback, source: "fallback" };
+    }
+
+    if (provider === "openai" || provider === "groq") {
+      const url =
+        provider === "openai"
+          ? "https://api.openai.com/v1/models"
+          : "https://api.groq.com/openai/v1/models";
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!res.ok) return { models: fallback, source: "fallback" };
+      const data = (await res.json()) as { data?: Array<{ id?: string }> };
+      const ids = (data.data ?? [])
+        .map((m) => m.id || "")
+        .filter((id) => {
+          if (!id) return false;
+          if (provider === "openai") {
+            return (
+              (id.startsWith("gpt-") || id.startsWith("o1") || id.startsWith("o3") || id.startsWith("o4")) &&
+              !id.includes("audio") &&
+              !id.includes("realtime") &&
+              !id.includes("transcribe") &&
+              !id.includes("tts") &&
+              !id.includes("image")
+            );
+          }
+          return !id.includes("whisper") && !id.includes("guard") && !id.includes("tts");
+        })
+        .sort();
+      const live = ids.slice(0, 40).map((id) => ({ id, label: id }));
+      return live.length > 0 ? { models: live, source: "live_api" } : { models: fallback, source: "fallback" };
+    }
+  } catch {
+    return { models: fallback, source: "fallback" };
+  }
+
+  return { models: fallback, source: "fallback" };
 }
 
 export async function measureProviderTokens(params: {
@@ -74,7 +208,8 @@ export async function measureProviderTokens(params: {
   const t0 = performance.now();
 
   if (provider === "gemini") {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:countTokens`;
+    const cleanModel = model.replace(/^models\//, "");
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:countTokens`;
     const res = await fetch(url, {
       method: "POST",
       headers: {
@@ -88,7 +223,7 @@ export async function measureProviderTokens(params: {
     const data = await parseJsonOrThrow(res, "Gemini");
     return {
       provider,
-      model,
+      model: cleanModel,
       tokenCount: Number(data.totalTokens ?? 0),
       latencyMs: Number((performance.now() - t0).toFixed(2)),
       measurementKind: "count_tokens_api",
@@ -118,23 +253,26 @@ export async function measureProviderTokens(params: {
     };
   }
 
-  // OpenAI / Groq / OpenRouter: measure real server-side prompt_tokens via minimal completion
+  // OpenAI / Groq / OpenRouter: use max_tokens >= 16 so reasoning/free models never reject max_tokens=1
   const endpoint = getOpenAiCompatEndpoint(provider);
   const res = await fetch(endpoint, {
     method: "POST",
     headers: buildOpenAiCompatHeaders(provider, apiKey),
     body: JSON.stringify({
       model,
-      messages: [{ role: "user", content: text }],
-      max_tokens: 1,
+      messages: [
+        { role: "system", content: "Reply with OK." },
+        { role: "user", content: text },
+      ],
+      max_tokens: 16,
       temperature: 0,
     }),
   });
-  const data = await parseJsonOrThrow(res, provider);
+  const data = await parseJsonOrThrow(res, LLM_PROVIDERS[provider].label);
   const usage = (data.usage ?? {}) as Record<string, unknown>;
   return {
     provider,
-    model,
+    model: typeof data.model === "string" && data.model ? data.model : model,
     tokenCount: Number(usage.prompt_tokens ?? 0),
     latencyMs: Number((performance.now() - t0).toFixed(2)),
     measurementKind: "api_prompt_tokens",
@@ -154,7 +292,8 @@ export async function generateWithProvider(params: {
   const prompt = `Continue the following text or code naturally without repeating the prefix:\n\n${prefix}`;
 
   if (provider === "gemini") {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const cleanModel = model.replace(/^models\//, "");
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
     const res = await fetch(url, {
       method: "POST",
       headers: {
@@ -181,7 +320,7 @@ export async function generateWithProvider(params: {
     const totalTokens = Number(usage.totalTokenCount ?? promptTokens + completionTokens);
     return {
       provider,
-      model,
+      model: cleanModel,
       outputText,
       promptTokens,
       completionTokens,
@@ -216,7 +355,7 @@ export async function generateWithProvider(params: {
     const completionTokens = Number(usage.output_tokens ?? 0);
     return {
       provider,
-      model,
+      model: typeof data.model === "string" && data.model ? data.model : model,
       outputText,
       promptTokens,
       completionTokens,
@@ -232,11 +371,11 @@ export async function generateWithProvider(params: {
     body: JSON.stringify({
       model,
       messages: [{ role: "user", content: prompt }],
-      max_tokens: maxTokens,
+      max_tokens: Math.max(32, maxTokens),
       temperature,
     }),
   });
-  const data = await parseJsonOrThrow(res, provider);
+  const data = await parseJsonOrThrow(res, LLM_PROVIDERS[provider].label);
   const choices = (data.choices ?? []) as Array<{
     message?: { content?: string | null; reasoning?: string | null };
   }>;
@@ -248,7 +387,7 @@ export async function generateWithProvider(params: {
   const totalTokens = Number(usage.total_tokens ?? promptTokens + completionTokens);
   return {
     provider,
-    model,
+    model: typeof data.model === "string" && data.model ? data.model : model,
     outputText,
     promptTokens,
     completionTokens,

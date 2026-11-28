@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import type { LlmProviderId } from "@/lib/llm-providers";
+import { fetchLiveProviderModels } from "@/lib/server/llm-client";
 import {
   getVaultStatusSummary,
   persistSessionVault,
@@ -44,7 +45,17 @@ export async function POST(req: NextRequest) {
           : `${body.apiKey.slice(0, 4)}…${body.apiKey.slice(-4)}`,
     };
 
-    const res = NextResponse.json({ ok: true, providers });
+    const liveModels = await fetchLiveProviderModels({
+      provider: body.provider,
+      apiKey: body.apiKey,
+    });
+
+    const res = NextResponse.json({
+      ok: true,
+      providers,
+      models: liveModels.models,
+      modelSource: liveModels.source,
+    });
     persistSessionVault(res, sessionId, keys, isHttpsRequest(req));
     return res;
   } catch (err) {

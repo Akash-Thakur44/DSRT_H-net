@@ -20,7 +20,7 @@ import type {
 } from "@/contracts/hnet";
 import { FIXTURE_MANIFEST, FIXTURE_TRAINING_METRICS } from "@/lib/fixture";
 import { getRuntimeMode, HnetClient } from "@/lib/hnet-client";
-import { LLM_PROVIDERS, type LlmProviderId } from "@/lib/llm-providers";
+import { LLM_PROVIDERS, type LlmModelOption, type LlmProviderId } from "@/lib/llm-providers";
 import type {
   LlmGenerateComparison,
   LlmInspectComparison,
@@ -51,7 +51,12 @@ export default function HomePage() {
   const [baselineMode, setBaselineMode] = useState<"local_bpe" | "llm_api">("local_bpe");
   const [selectedProvider, setSelectedProvider] = useState<LlmProviderId>("openrouter");
   const [selectedModel, setSelectedModel] = useState<string>(LLM_PROVIDERS.openrouter.defaultModel);
+  const [providerModels, setProviderModels] = useState<Partial<Record<LlmProviderId, LlmModelOption[]>>>({});
+  const [modelSourceMap, setModelSourceMap] = useState<Partial<Record<LlmProviderId, "live_api" | "fallback">>>({});
+  const [isLoadingModels, setIsLoadingModels] = useState(false);
+
   const [vaultStatus, setVaultStatus] = useState<VaultStatusMap | null>(null);
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [isSavingKey, setIsSavingKey] = useState(false);
   const [keyMessage, setKeyMessage] = useState<string | null>(null);
   const [llmInspect, setLlmInspect] = useState<LlmInspectComparison | null>(null);
@@ -82,56 +87,101 @@ export default function HomePage() {
         setVaultStatus(data.providers);
       }
     } catch {
-      // Static export or offline mode: skip silently
+      // Static export or offline mode
     }
   }, []);
 
-  const handleSaveKey = useCallback(async (provider: LlmProviderId, apiKey: string) => {
-    setIsSavingKey(true);
-    setKeyMessage(null);
-    try {
-      const res = await fetch("/api/llm/keys", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, apiKey }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to save key");
+  const refreshModelsForProvider = useCallback(
+    async (provider: LlmProviderId, keepCurrentModel = true) => {
+      setIsLoadingModels(true);
+      try {
+        const res = await fetch(`/api/llm/models?provider=${encodeURIComponent(provider)}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          models: LlmModelOption[];
+          source: "live_api" | "fallback";
+        };
+        if (Array.isArray(data.models) && data.models.length > 0) {
+          setProviderModels((prev) => ({ ...prev, [provider]: data.models }));
+          setModelSourceMap((prev) => ({ ...prev, [provider]: data.source }));
+          if (!keepCurrentModel || !data.models.some((m) => m.id === selectedModel)) {
+            setSelectedModel(data.models[0].id);
+          }
+        }
+      } catch {
+        // Offline or static mode
+      } finally {
+        setIsLoadingModels(false);
       }
-      setVaultStatus(data.providers as VaultStatusMap);
-      setKeyMessage(`Saved ${LLM_PROVIDERS[provider].label} key into server HttpOnly session vault.`);
-      setBaselineMode("llm_api");
-    } catch (err) {
-      setKeyMessage(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsSavingKey(false);
-    }
-  }, []);
+    },
+    [selectedModel],
+  );
 
-  const handleDeleteKey = useCallback(async (provider: LlmProviderId) => {
-    setIsSavingKey(true);
-    setKeyMessage(null);
-    try {
-      const res = await fetch(`/api/llm/keys?provider=${encodeURIComponent(provider)}`, {
-        method: "DELETE",
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to clear key");
+  const saveKeyInternal = useCallback(
+    async (provider: LlmProviderId, apiKey: string): Promise<{ ok: boolean; modelToUse: string }> => {
+      setIsSavingKey(true);
+      setKeyMessage(null);
+      try {
+        const res = await fetch("/api/llm/keys", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider, apiKey }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to save key");
+        }
+        setVaultStatus(data.providers as VaultStatusMap);
+        let modelToUse = selectedModel;
+        if (Array.isArray(data.models) && data.models.length > 0) {
+          const models = data.models as LlmModelOption[];
+          setProviderModels((prev) => ({ ...prev, [provider]: models }));
+          setModelSourceMap((prev) => ({
+            ...prev,
+            [provider]: (data.modelSource as "live_api" | "fallback") || "live_api",
+          }));
+          if (!models.some((m) => m.id === selectedModel)) {
+            modelToUse = models[0].id;
+            setSelectedModel(modelToUse);
+          }
+        }
+        setKeyMessage(
+          `Saved ${LLM_PROVIDERS[provider].label} key into server HttpOnly vault${
+            data.modelSource === "live_api" ? " & refreshed live models" : ""
+          }.`,
+        );
+        setBaselineMode("llm_api");
+        return { ok: true, modelToUse };
+      } catch (err) {
+        setKeyMessage(err instanceof Error ? err.message : String(err));
+        return { ok: false, modelToUse: selectedModel };
+      } finally {
+        setIsSavingKey(false);
       }
-      setVaultStatus(data.providers as VaultStatusMap);
-      setKeyMessage(`Cleared ${LLM_PROVIDERS[provider].label} key from server session vault.`);
-    } catch (err) {
-      setKeyMessage(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsSavingKey(false);
-    }
-  }, []);
+    },
+    [selectedModel],
+  );
 
   const measureWithLlmApi = useCallback(
-    async (targetText: string, targetPerturb: PerturbationKind) => {
+    async (
+      targetText: string,
+      targetPerturb: PerturbationKind,
+      overrideModel?: string,
+      overrideProvider?: LlmProviderId,
+    ) => {
       if (!targetText.trim()) return;
+      let activeProvider = overrideProvider ?? selectedProvider;
+      let activeModel = overrideModel ?? selectedModel;
+
+      // Auto-save unsaved draft key if the user pasted a key and clicked run directly
+      if (apiKeyDraft.trim().length >= 4) {
+        const saved = await saveKeyInternal(activeProvider, apiKeyDraft.trim());
+        if (saved.ok) {
+          setApiKeyDraft("");
+          activeModel = saved.modelToUse;
+        }
+      }
+
       setIsMeasuringLlm(true);
       setLlmInspectError(null);
       try {
@@ -139,8 +189,8 @@ export default function HomePage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            provider: selectedProvider,
-            model: selectedModel,
+            provider: activeProvider,
+            model: activeModel,
             text: targetText,
             perturbation: targetPerturb,
             seed: 42,
@@ -157,8 +207,39 @@ export default function HomePage() {
         setIsMeasuringLlm(false);
       }
     },
-    [selectedModel, selectedProvider],
+    [apiKeyDraft, saveKeyInternal, selectedModel, selectedProvider],
   );
+
+  const handleSaveKey = useCallback(
+    async (provider: LlmProviderId, apiKey: string) => {
+      const saved = await saveKeyInternal(provider, apiKey);
+      if (saved.ok && text.trim()) {
+        await measureWithLlmApi(text, perturbation, saved.modelToUse, provider);
+      }
+    },
+    [measureWithLlmApi, perturbation, saveKeyInternal, text],
+  );
+
+  const handleDeleteKey = useCallback(async (provider: LlmProviderId) => {
+    setIsSavingKey(true);
+    setKeyMessage(null);
+    try {
+      const res = await fetch(`/api/llm/keys?provider=${encodeURIComponent(provider)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to clear key");
+      }
+      setVaultStatus(data.providers as VaultStatusMap);
+      setKeyMessage(`Cleared ${LLM_PROVIDERS[provider].label} key from server session vault.`);
+      setLlmInspect(null);
+    } catch (err) {
+      setKeyMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsSavingKey(false);
+    }
+  }, []);
 
   const runInspect = useCallback(
     async (targetText: string, targetPerturb: PerturbationKind, presetId: string | null) => {
@@ -240,7 +321,7 @@ export default function HomePage() {
     setActivePresetId(found.id);
     setText(found.text);
     void runInspect(found.text, perturbation, found.id);
-    if (baselineMode === "llm_api" && vaultStatus?.[selectedProvider]?.configured) {
+    if (baselineMode === "llm_api" && (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4)) {
       void measureWithLlmApi(found.text, perturbation);
     }
   };
@@ -248,14 +329,14 @@ export default function HomePage() {
   const handleSelectPerturbation = (kind: PerturbationKind) => {
     setPerturbation(kind);
     void runInspect(text, kind, activePresetId);
-    if (baselineMode === "llm_api" && vaultStatus?.[selectedProvider]?.configured) {
+    if (baselineMode === "llm_api" && (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4)) {
       void measureWithLlmApi(text, kind);
     }
   };
 
   const handleAnalyzeClick = () => {
     void runInspect(text, perturbation, activePresetId);
-    if (baselineMode === "llm_api" && vaultStatus?.[selectedProvider]?.configured) {
+    if (baselineMode === "llm_api" && (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4)) {
       void measureWithLlmApi(text, perturbation);
     }
   };
@@ -287,6 +368,15 @@ export default function HomePage() {
 
   const handleGenerateLlm = async () => {
     if (isGeneratingLlm || !genPrefix.trim()) return;
+    let activeModel = selectedModel;
+    if (apiKeyDraft.trim().length >= 4) {
+      const saved = await saveKeyInternal(selectedProvider, apiKeyDraft.trim());
+      if (saved.ok) {
+        setApiKeyDraft("");
+        activeModel = saved.modelToUse;
+      }
+    }
+
     setIsGeneratingLlm(true);
     setLlmGenError(null);
     setLlmGenHnetAudit(null);
@@ -296,7 +386,7 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: selectedProvider,
-          model: selectedModel,
+          model: activeModel,
           prefix: genPrefix,
           maxTokens: Math.max(32, Math.min(256, maxNewBytes)),
           temperature,
@@ -309,7 +399,6 @@ export default function HomePage() {
       const genRes = data as LlmGenerateComparison;
       setLlmGenResult(genRes);
 
-      // Audit the LLM's generated text with local H-Net ONNX so user sees bypass % on real output
       if (genRes.outputText.trim() && clientRef.current) {
         const audit = await clientRef.current.inspect({
           text: genRes.outputText,
@@ -347,26 +436,39 @@ export default function HomePage() {
           baselineMode={baselineMode}
           selectedProvider={selectedProvider}
           selectedModel={selectedModel}
+          availableModels={providerModels[selectedProvider] ?? LLM_PROVIDERS[selectedProvider].models}
+          modelSource={modelSourceMap[selectedProvider] ?? "fallback"}
+          isLoadingModels={isLoadingModels}
           vaultStatus={vaultStatus}
+          apiKeyDraft={apiKeyDraft}
           isSavingKey={isSavingKey}
           keyMessage={keyMessage}
+          onApiKeyDraftChange={setApiKeyDraft}
           onBaselineModeChange={(nextMode) => {
             setBaselineMode(nextMode);
             if (nextMode === "local_bpe") {
               setLlmInspectError(null);
-            } else if (vaultStatus?.[selectedProvider]?.configured) {
-              void measureWithLlmApi(text, perturbation);
+            } else {
+              void refreshModelsForProvider(selectedProvider, true);
+              if (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4) {
+                void measureWithLlmApi(text, perturbation);
+              }
             }
           }}
           onProviderChange={(p) => {
             setSelectedProvider(p);
             setLlmInspect(null);
             setLlmInspectError(null);
+            if (baselineMode === "llm_api") {
+              void refreshModelsForProvider(p, false);
+            }
           }}
           onModelChange={(m) => {
             setSelectedModel(m);
             setLlmInspect(null);
+            setLlmInspectError(null);
           }}
+          onRefreshModels={() => refreshModelsForProvider(selectedProvider, true)}
           onSaveKey={handleSaveKey}
           onDeleteKey={handleDeleteKey}
         />

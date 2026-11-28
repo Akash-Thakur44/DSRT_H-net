@@ -1,21 +1,32 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, KeyRound, Lock, Trash2 } from "lucide-react";
+import { CheckCircle2, KeyRound, Lock, RefreshCw, Trash2 } from "lucide-react";
 
-import { LLM_PROVIDER_LIST, LLM_PROVIDERS, type LlmProviderId } from "@/lib/llm-providers";
+import {
+  LLM_PROVIDER_LIST,
+  LLM_PROVIDERS,
+  type LlmModelOption,
+  type LlmProviderId,
+} from "@/lib/llm-providers";
 import type { VaultStatusMap } from "@/lib/llm-types";
 
 interface LlmApiPanelProps {
   baselineMode: "local_bpe" | "llm_api";
   selectedProvider: LlmProviderId;
   selectedModel: string;
+  availableModels: LlmModelOption[];
+  modelSource: "live_api" | "fallback";
+  isLoadingModels: boolean;
   vaultStatus: VaultStatusMap | null;
+  apiKeyDraft: string;
   isSavingKey: boolean;
   keyMessage: string | null;
+  onApiKeyDraftChange: (val: string) => void;
   onBaselineModeChange: (mode: "local_bpe" | "llm_api") => void;
   onProviderChange: (provider: LlmProviderId) => void;
   onModelChange: (model: string) => void;
+  onRefreshModels: () => Promise<void>;
   onSaveKey: (provider: LlmProviderId, apiKey: string) => Promise<void>;
   onDeleteKey: (provider: LlmProviderId) => Promise<void>;
 }
@@ -24,27 +35,33 @@ export function LlmApiPanel({
   baselineMode,
   selectedProvider,
   selectedModel,
+  availableModels,
+  modelSource,
+  isLoadingModels,
   vaultStatus,
+  apiKeyDraft,
   isSavingKey,
   keyMessage,
+  onApiKeyDraftChange,
   onBaselineModeChange,
   onProviderChange,
   onModelChange,
+  onRefreshModels,
   onSaveKey,
   onDeleteKey,
 }: LlmApiPanelProps) {
   const [vaultOpen, setVaultOpen] = useState(false);
-  const [apiKeyDraft, setApiKeyDraft] = useState("");
-  const [customModel, setCustomModel] = useState("");
+  const [useCustomModel, setUseCustomModel] = useState(false);
 
   const providerMeta = LLM_PROVIDERS[selectedProvider];
   const currentStatus = vaultStatus?.[selectedProvider];
-  const isPresetModel = providerMeta.models.some((m) => m.id === selectedModel);
+  const models = availableModels.length > 0 ? availableModels : providerMeta.models;
+  const isPresetModel = !useCustomModel && models.some((m) => m.id === selectedModel);
 
   const handleSave = async () => {
     if (!apiKeyDraft.trim()) return;
     await onSaveKey(selectedProvider, apiKeyDraft.trim());
-    setApiKeyDraft("");
+    onApiKeyDraftChange("");
   };
 
   return (
@@ -78,7 +95,12 @@ export function LlmApiPanel({
             </button>
             <button
               type="button"
-              onClick={() => onBaselineModeChange("llm_api")}
+              onClick={() => {
+                onBaselineModeChange("llm_api");
+                if (!currentStatus?.configured) {
+                  setVaultOpen(true);
+                }
+              }}
               className={`rounded-md px-3 py-1 font-medium transition ${
                 baselineMode === "llm_api"
                   ? "bg-emerald-500 text-slate-950"
@@ -116,9 +138,12 @@ export function LlmApiPanel({
                   key={p.id}
                   type="button"
                   onClick={() => {
+                    setUseCustomModel(false);
                     onProviderChange(p.id);
                     onModelChange(p.defaultModel);
-                    setCustomModel("");
+                    if (baselineMode === "llm_api" && !vaultStatus?.[p.id]?.configured) {
+                      setVaultOpen(true);
+                    }
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                     active
@@ -137,22 +162,38 @@ export function LlmApiPanel({
         </div>
 
         <div>
-          <label htmlFor="llm-model-select" className="mb-1 block text-xs font-medium text-slate-300">
-            Target Model ({providerMeta.label})
-          </label>
+          <div className="mb-1 flex items-center justify-between text-xs">
+            <label htmlFor="llm-model-select" className="font-medium text-slate-300">
+              Target Model ({providerMeta.label}){" "}
+              <span className="text-[11px] text-slate-500">
+                • {modelSource === "live_api" ? "Live API list" : "Preset list"}
+              </span>
+            </label>
+            <button
+              type="button"
+              onClick={() => void onRefreshModels()}
+              disabled={isLoadingModels}
+              className="inline-flex items-center gap-1 text-[11px] text-sky-300 hover:text-sky-200 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3 w-3 ${isLoadingModels ? "animate-spin" : ""}`} aria-hidden="true" />
+              {isLoadingModels ? "Refreshing…" : "Refresh Models"}
+            </button>
+          </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <select
               id="llm-model-select"
               value={isPresetModel ? selectedModel : "__custom__"}
               onChange={(e) => {
-                if (e.target.value !== "__custom__") {
+                if (e.target.value === "__custom__") {
+                  setUseCustomModel(true);
+                } else {
+                  setUseCustomModel(false);
                   onModelChange(e.target.value);
-                  setCustomModel("");
                 }
               }}
               className="flex-1 rounded-lg border border-slate-700 bg-[#0b0f17] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
             >
-              {providerMeta.models.map((m) => (
+              {models.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label}
                 </option>
@@ -160,16 +201,13 @@ export function LlmApiPanel({
               <option value="__custom__">Custom model ID…</option>
             </select>
 
-            {!isPresetModel || customModel ? (
+            {useCustomModel || !isPresetModel ? (
               <input
                 type="text"
                 aria-label="Custom model ID"
-                value={customModel || selectedModel}
-                onChange={(e) => {
-                  setCustomModel(e.target.value);
-                  onModelChange(e.target.value);
-                }}
-                placeholder="e.g. meta-llama/llama-3.3-70b-instruct:free"
+                value={selectedModel}
+                onChange={(e) => onModelChange(e.target.value)}
+                placeholder="e.g. openrouter/free or gemini-2.5-flash"
                 className="flex-1 rounded-lg border border-slate-700 bg-[#0b0f17] px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
               />
             ) : null}
@@ -206,7 +244,13 @@ export function LlmApiPanel({
               type="password"
               aria-label={`${providerMeta.label} API Key`}
               value={apiKeyDraft}
-              onChange={(e) => setApiKeyDraft(e.target.value)}
+              onChange={(e) => onApiKeyDraftChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && apiKeyDraft.trim().length >= 4) {
+                  e.preventDefault();
+                  void handleSave();
+                }
+              }}
               placeholder={`Enter ${providerMeta.label} API key (${providerMeta.keyPlaceholder})`}
               className="flex-1 rounded-lg border border-slate-700 bg-[#121826] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-sky-400 focus:outline-none"
             />

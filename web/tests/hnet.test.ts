@@ -114,11 +114,14 @@ describe("H05 & H07: UTF-8 reconstruction and telemetry invariants", () => {
 });
 
 describe("LLM Provider catalog", () => {
-  it("includes Gemini, Claude, OpenAI, Groq, and OpenRouter with free models", () => {
+  it("includes Gemini, Claude, OpenAI, Groq, and OpenRouter with live free models", () => {
     const ids = LLM_PROVIDER_LIST.map((p) => p.id);
     expect(ids).toEqual(expect.arrayContaining(["gemini", "claude", "openai", "groq", "openrouter"]));
 
-    const openrouterFree = LLM_PROVIDERS.openrouter.models.filter((m) => m.isFree && m.id.endsWith(":free"));
+    const openrouterFree = LLM_PROVIDERS.openrouter.models.filter(
+      (m) => m.isFree && (m.id === "openrouter/free" || m.id.endsWith(":free")),
+    );
     expect(openrouterFree.length).toBeGreaterThanOrEqual(4);
+    expect(LLM_PROVIDERS.openrouter.defaultModel).toBe("openrouter/free");
   });
 });
