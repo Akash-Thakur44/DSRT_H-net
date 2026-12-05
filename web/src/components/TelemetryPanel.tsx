@@ -24,16 +24,17 @@ export function TelemetryPanel({
   trainingMetrics,
   onBenchmarkAll,
 }: TelemetryPanelProps) {
-  const [showChart, setShowChart] = useState(true);
+  const [showChart, setShowChart] = useState(false);
 
-  const mainPct = telemetry && telemetry.totalBytes > 0
-    ? Number(((100 * telemetry.mainNetworkSteps) / telemetry.totalBytes).toFixed(1))
-    : 0;
+  const mainPct =
+    telemetry && telemetry.totalBytes > 0
+      ? Number(((100 * telemetry.mainNetworkSteps) / telemetry.totalBytes).toFixed(1))
+      : 0;
   const bypassPct = telemetry ? telemetry.mainBypassPercent : 0;
 
   const refTokenCount = llmInspect ? llmInspect.tokenCount : telemetry?.bpeTokenCount ?? 0;
   const refBytesPerToken = llmInspect ? llmInspect.bytesPerToken : telemetry?.bpeBytesPerToken ?? 0;
-  const refLabel = llmInspect ? `${llmInspect.providerLabel} API Tokens` : "BPE Tokens";
+  const refLabel = llmInspect ? `${llmInspect.providerLabel} Tokens` : "BPE Tokens";
   const refRatio =
     telemetry && telemetry.mainNetworkSteps > 0
       ? refTokenCount / telemetry.mainNetworkSteps
@@ -47,9 +48,10 @@ export function TelemetryPanel({
   const plotW = chartWidth - padX * 2;
   const plotH = chartHeight - padY * 2;
 
-  const pts = trainingMetrics.length > 0
-    ? trainingMetrics
-    : [{ step: 0, trainBytesSeen: 0, valBpb: 8.0, observedCompressionRatio: 0.2 }];
+  const pts =
+    trainingMetrics.length > 0
+      ? trainingMetrics
+      : [{ step: 0, trainBytesSeen: 0, valBpb: 8.0, observedCompressionRatio: 0.2 }];
   const maxStep = Math.max(1, pts[pts.length - 1].step);
   const bpbValues = pts.map((p) => p.valBpb);
   const minBpb = Math.max(0, Math.floor(Math.min(...bpbValues) * 10) / 10 - 0.2);
@@ -80,21 +82,21 @@ export function TelemetryPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="telemetry-heading" className="text-base font-semibold text-white">
-            4. Adaptive Compute Telemetry &amp; Cross-Language Tax
+            Adaptive Compute Telemetry &amp; Cross-Language Tax
           </h2>
           <p className="text-xs text-slate-400">
-            Real FLOP-weighted compute bypass derived from ONNX graph dimensions and live browser timing.
+            Sequence compression, Transformer steps avoided, and multi-language token overhead compared against standard tokenization.
           </p>
         </div>
         {telemetry ? (
           <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-xs text-slate-300">
             <Activity className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-            {telemetry.inferenceLatencyMs.toFixed(1)} ms H-Net inspect
+            {telemetry.inferenceLatencyMs.toFixed(1)} ms local pass
           </span>
         ) : null}
       </div>
 
-      {/* 4 KPI cards */}
+      {/* 4 clean KPI cards */}
       {telemetry ? (
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border border-slate-800 bg-[#0b0f17] p-3.5">
@@ -105,24 +107,26 @@ export function TelemetryPanel({
             </div>
             <div className={`mt-1 text-xs ${refRatio >= 1 ? "text-emerald-300" : "text-slate-400"}`}>
               {refRatio >= 1
-                ? `${refRatio.toFixed(2)}× fewer Main-Transformer steps`
-                : `Static vocab wins clean English; V5 still bypasses ${bypassPct.toFixed(0)}%`}
+                ? `${refRatio.toFixed(2)}× fewer Transformer steps`
+                : `${bypassPct.toFixed(0)}% heavy compute bypassed`}
             </div>
           </div>
 
           <div className="rounded-lg border border-slate-800 bg-[#0b0f17] p-3.5">
             <div className="text-xs text-slate-400">
-              Bytes/Chunk vs. {llmInspect ? `${llmInspect.providerLabel} B/Tok` : "BPE Bytes/Token"}
+              Density (Bytes / Step)
             </div>
             <div className="mt-1 font-mono text-xl font-bold text-white">
               {telemetry.bytesPerChunk.toFixed(2)}B{" "}
               <span className="text-sm font-normal text-slate-400">vs. {refBytesPerToken.toFixed(2)}B</span>
             </div>
-            <div className="mt-1 text-xs text-slate-400">{telemetry.totalBytes} total UTF-8 bytes</div>
+            <div className="mt-1 text-xs text-slate-400">
+              {telemetry.totalBytes} UTF-8 bytes evaluated
+            </div>
           </div>
 
           <div className="rounded-lg border border-slate-800 bg-[#0b0f17] p-3.5">
-            <div className="text-xs text-slate-400">Main Network Bypassed</div>
+            <div className="text-xs text-slate-400">Heavy Compute Bypassed</div>
             <div data-testid="kpi-bypass-percent" className="mt-1 font-mono text-xl font-bold text-emerald-300">
               {bypassPct.toFixed(1)}%
             </div>
@@ -133,8 +137,8 @@ export function TelemetryPanel({
               </div>
             </div>
             <div className="mt-1 flex justify-between text-[11px] text-slate-400">
-              <span>{telemetry.encoderOnlyBytes} outer-only</span>
-              <span>{telemetry.mainNetworkSteps} main</span>
+              <span>{telemetry.encoderOnlyBytes} bytes skipped</span>
+              <span>{telemetry.mainNetworkSteps} main steps</span>
             </div>
           </div>
 
@@ -145,18 +149,18 @@ export function TelemetryPanel({
             </div>
             <div className="mt-1 text-xs text-slate-400">
               {llmInspect
-                ? `API latency ${llmInspect.latencyMs} ms vs ${telemetry.inferenceLatencyMs.toFixed(1)} ms local`
-                : `${telemetry.inferenceLatencyMs.toFixed(1)} ms WASM pass`}
+                ? `API ${llmInspect.latencyMs} ms vs ${telemetry.inferenceLatencyMs.toFixed(1)} ms local`
+                : `Measured in ${telemetry.inferenceLatencyMs.toFixed(1)} ms`}
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* Cross-language comparison table */}
+      {/* Cross-language & code comparison table */}
       <div className="mt-5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold tracking-wide text-slate-300 uppercase">
-            Cross-Language &amp; Code Comparison Table
+            Cross-Language &amp; Format Compression Benchmark
           </h3>
           <button
             type="button"
@@ -165,7 +169,7 @@ export function TelemetryPanel({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-sky-400 disabled:opacity-50"
           >
             <RefreshCw className={`h-3 w-3 ${isBenchmarking ? "animate-spin" : ""}`} aria-hidden="true" />
-            {isBenchmarking ? "Benchmarking Presets…" : "Benchmark All Presets"}
+            {isBenchmarking ? "Benchmarking…" : "Benchmark All Presets"}
           </button>
         </div>
 
@@ -173,24 +177,32 @@ export function TelemetryPanel({
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-800 bg-slate-900/80 text-slate-400">
               <tr>
-                <th className="px-3 py-2 font-medium">Preset</th>
+                <th className="px-3 py-2 font-medium">Workload</th>
                 <th className="px-3 py-2 font-medium">Bytes</th>
                 <th className="px-3 py-2 font-medium">H-Net Chunks</th>
                 <th className="px-3 py-2 font-medium">BPE Tokens</th>
-                <th className="px-3 py-2 font-medium">Main Bypass</th>
+                <th className="px-3 py-2 font-medium">Compression Gain</th>
+                <th className="px-3 py-2 font-medium">Compute Bypassed</th>
                 <th className="px-3 py-2 font-medium">Est. FLOP Savings</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80 font-mono">
               {SHOWCASE_PRESETS.map((preset) => {
                 const row = presetBenchmarks[preset.id];
+                const gain =
+                  row && row.hnetChunkCount > 0 ? row.bpeTokenCount / row.hnetChunkCount : 0;
                 return (
                   <tr key={preset.id} className="text-slate-200">
                     <td className="px-3 py-2 font-sans font-medium text-slate-100">{preset.label}</td>
                     <td className="px-3 py-2">{row ? row.totalBytes : "—"}</td>
                     <td className="px-3 py-2 text-sky-300">{row ? row.hnetChunkCount : "—"}</td>
                     <td className="px-3 py-2 text-amber-300">{row ? row.bpeTokenCount : "—"}</td>
-                    <td className="px-3 py-2 text-emerald-300">{row ? `${row.mainBypassPercent.toFixed(1)}%` : "—"}</td>
+                    <td className={`px-3 py-2 ${gain >= 1 ? "text-emerald-300" : "text-slate-400"}`}>
+                      {row ? `${gain.toFixed(2)}×` : "—"}
+                    </td>
+                    <td className="px-3 py-2 text-emerald-300">
+                      {row ? `${row.mainBypassPercent.toFixed(1)}%` : "—"}
+                    </td>
                     <td className="px-3 py-2">{row ? `${row.estimatedComputeSavingsPercent.toFixed(1)}%` : "—"}</td>
                   </tr>
                 );
@@ -201,20 +213,20 @@ export function TelemetryPanel({
       </div>
 
       {/* Expandable Training Convergence Chart */}
-      <div className="mt-5">
+      <div className="mt-4">
         <button
           type="button"
           aria-expanded={showChart}
           onClick={() => setShowChart((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200 hover:text-white"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-200"
         >
           {showChart ? (
-            <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <BarChart3 className="h-4 w-4 text-sky-400" aria-hidden="true" />
-          Training Convergence Chart (training_metrics.json)
+          <BarChart3 className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+          Training Convergence Curve ({pts[pts.length - 1].step} steps • valBpb {pts[pts.length - 1].valBpb.toFixed(2)})
         </button>
 
         {showChart ? (
@@ -230,12 +242,11 @@ export function TelemetryPanel({
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-emerald-300">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                  Empirical Compression Ratio F (right axis)
+                  Compression Ratio F (right axis)
                 </span>
               </span>
               <span className="font-mono">
-                {pts.length} checkpoints • latest step {pts[pts.length - 1].step} • valBpb{" "}
-                {pts[pts.length - 1].valBpb.toFixed(2)}
+                {pts.length} checkpoints • step {pts[pts.length - 1].step}
               </span>
             </div>
 

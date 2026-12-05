@@ -41,10 +41,10 @@ export function PerturbationDeltaCard({ result, llmInspect }: PerturbationDeltaC
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
         <div className="flex-1">
           <h2 id="delta-heading" className="text-base font-semibold text-amber-100">
-            3. Perturbation Resilience Delta ({result.perturbationApplied})
+            Noise &amp; Typo Compression Stability ({result.perturbationApplied})
           </h2>
           <p className="mt-0.5 text-xs text-amber-200/80">
-            Clean baseline vs. perturbed input evaluated side-by-side.
+            Clean baseline vs. noisy input: standard tokenizers inflate rapidly when words break, while H-Net maintains compact chunks.
           </p>
 
           <div className={`mt-3 grid grid-cols-1 gap-3 ${hasLlmDelta ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
@@ -80,22 +80,6 @@ export function PerturbationDeltaCard({ result, llmInspect }: PerturbationDeltaC
                   {clean.hnetChunkCount} → {perturbed.hnetChunkCount} chunks
                 </span>
               </div>
-            </div>
-          </div>
-
-          <div className="mt-3">
-            <div className="mb-1 text-xs font-medium text-slate-300">
-              Surviving H-Net Semantic Chunks Under Perturbation:
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {result.hnetChunks.slice(0, 24).map((chunk) => (
-                <span
-                  key={chunk.chunkIndex}
-                  className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-xs text-emerald-100"
-                >
-                  {chunk.text || "·"}
-                </span>
-              ))}
             </div>
           </div>
         </div>

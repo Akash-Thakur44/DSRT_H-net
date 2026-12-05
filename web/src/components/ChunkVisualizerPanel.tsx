@@ -36,10 +36,15 @@ export function ChunkVisualizerPanel({
   if (!result) {
     return (
       <section className="rounded-xl border border-slate-800 bg-[#121826] p-5 text-sm text-slate-400">
-        Running initial Dynamic Chunking inspection…
+        Running Dynamic Chunking analysis…
       </section>
     );
   }
+
+  const refCount = llmInspect ? llmInspect.tokenCount : result.bpeTokens.length;
+  const refLabel = llmInspect ? `${llmInspect.providerLabel} tokens` : "BPE tokens";
+  const stepReductionPct =
+    refCount > 0 ? Math.round(((refCount - result.hnetChunks.length) / refCount) * 100) : 0;
 
   return (
     <section
@@ -48,12 +53,18 @@ export function ChunkVisualizerPanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="visualizer-heading" className="text-base font-semibold text-white">
-            2. Live Byte-to-Chunk Visualizer
-          </h2>
-          <p className="text-xs text-slate-400">
-            Side-by-side comparison of H-Net learned dynamic boundaries vs.{" "}
-            {baselineMode === "llm_api" ? "Live LLM API token counts" : "local BPE (cl100k_base) tokens"}.
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="visualizer-heading" className="text-base font-semibold text-white">
+              Live Byte-to-Chunk Visualizer
+            </h2>
+            {stepReductionPct > 0 ? (
+              <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-xs font-medium text-emerald-200">
+                {stepReductionPct}% fewer steps than {refLabel} ({result.hnetChunks.length} vs {refCount})
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-xs text-slate-400">
+            H-Net groups raw UTF-8 bytes into variable-length chunks dynamically; standard LLMs slice text into fixed tokens.
           </p>
         </div>
 
@@ -75,7 +86,7 @@ export function ChunkVisualizerPanel({
 
       {result.perturbationApplied !== "none" ? (
         <div className="mt-3 rounded-lg border border-slate-700/80 bg-[#0b0f17] px-3 py-2 text-xs text-slate-300">
-          <span className="font-semibold text-amber-300">Evaluated String ({result.perturbationApplied}): </span>
+          <span className="font-semibold text-amber-300">Evaluated Input ({result.perturbationApplied}): </span>
           <code data-testid="evaluated-text-preview" className="font-mono break-all text-slate-200">
             {result.evaluatedText}
           </code>
@@ -84,13 +95,16 @@ export function ChunkVisualizerPanel({
 
       {/* Track A: H-Net Dynamic Chunks */}
       <div className="mt-4">
-        <div className="mb-2 flex items-center justify-between text-xs">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-sky-300">
-            Track A — H-Net Dynamic Chunks ({result.hnetChunks.length} chunks • {result.telemetry.bytesPerChunk} bytes/chunk)
+            H-Net Dynamic Chunks — {result.hnetChunks.length} chunks • {result.telemetry.bytesPerChunk} bytes/chunk
           </span>
-          <span className="text-slate-400">Local INT8 ONNX • {result.telemetry.mainBypassPercent.toFixed(1)}% Main Bypass</span>
+          <span className="text-slate-400">
+            {result.telemetry.mainBypassPercent.toFixed(1)}% of bytes skip heavy Transformer layers
+          </span>
         </div>
         <div
+          key={result.evaluatedText}
           data-testid="hnet-chunks-track"
           className="flex flex-wrap gap-1.5 rounded-lg border border-slate-800 bg-[#0b0f17] p-3"
         >
@@ -156,19 +170,19 @@ export function ChunkVisualizerPanel({
         </div>
       ) : null}
 
-      {/* Track B: Live LLM API Baseline or Offline BPE */}
+      {/* Track B: Live LLM API Baseline or Standard BPE */}
       <div className="mt-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           {baselineMode === "llm_api" && llmInspect ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
               <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-              Track B — Live {llmInspect.providerLabel} ({llmInspect.model}) • {llmInspect.tokenCount} API tokens •{" "}
+              Live {llmInspect.providerLabel} ({llmInspect.model}) — {llmInspect.tokenCount} API tokens •{" "}
               {llmInspect.bytesPerToken} B/token • {llmInspect.latencyMs} ms
             </span>
           ) : (
             <span className="font-semibold text-amber-300">
-              Track B — Standard BPE ({result.telemetry.bpeTokenizerName} • {result.bpeTokens.length} tokens •{" "}
-              {result.telemetry.bpeBytesPerToken} bytes/token)
+              Standard LLM BPE ({result.telemetry.bpeTokenizerName}) — {result.bpeTokens.length} tokens •{" "}
+              {result.telemetry.bpeBytesPerToken} bytes/token
             </span>
           )}
 
@@ -182,7 +196,7 @@ export function ChunkVisualizerPanel({
               {isMeasuringLlm ? "Measuring via API…" : "Measure with LLM API"}
             </button>
           ) : (
-            <span className="text-slate-400">Static vocabulary segmentation</span>
+            <span className="text-slate-400">Fixed static vocabulary • 0% layer bypass</span>
           )}
         </div>
 

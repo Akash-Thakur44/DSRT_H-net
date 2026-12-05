@@ -2,17 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { AutocompletionPanel } from "@/components/AutocompletionPanel";
 import { ChunkVisualizerPanel } from "@/components/ChunkVisualizerPanel";
 import { ComposerPanel } from "@/components/ComposerPanel";
 import { HeaderBar } from "@/components/HeaderBar";
-import { InvestorOverviewBar } from "@/components/InvestorOverviewBar";
 import { LlmApiPanel } from "@/components/LlmApiPanel";
 import { PerturbationDeltaCard } from "@/components/PerturbationDeltaCard";
 import { TelemetryPanel } from "@/components/TelemetryPanel";
 import type {
-  HnetGenerateByteEvent,
-  HnetGenerateDone,
   HnetInspectResult,
   HnetTelemetry,
   ModelManifest,
@@ -22,18 +18,15 @@ import type {
 import { FIXTURE_MANIFEST, FIXTURE_TRAINING_METRICS } from "@/lib/fixture";
 import { getRuntimeMode, HnetClient } from "@/lib/hnet-client";
 import { LLM_PROVIDERS, type LlmModelOption, type LlmProviderId } from "@/lib/llm-providers";
-import type {
-  LlmGenerateComparison,
-  LlmInspectComparison,
-  VaultStatusMap,
-} from "@/lib/llm-types";
-import { GENERATION_PREFIX_PRESETS, SHOWCASE_PRESETS } from "@/lib/presets";
+import type { LlmInspectComparison, VaultStatusMap } from "@/lib/llm-types";
+import { SHOWCASE_PRESETS } from "@/lib/presets";
 
 const utf8Encoder = new TextEncoder();
 
 export default function HomePage() {
   const mode = useMemo(() => getRuntimeMode(), []);
   const clientRef = useRef<HnetClient | null>(null);
+  const inspectSeqRef = useRef(0);
 
   const [manifest, setManifest] = useState<ModelManifest>(FIXTURE_MANIFEST);
   const [trainingMetrics, setTrainingMetrics] = useState<TrainingMetricPoint[]>(FIXTURE_TRAINING_METRICS);
@@ -48,7 +41,7 @@ export default function HomePage() {
   const [presetBenchmarks, setPresetBenchmarks] = useState<Record<string, HnetTelemetry>>({});
   const [isBenchmarking, setIsBenchmarking] = useState(false);
 
-  // LLM API baseline & side-by-side state (keys stored server-side via /api/llm/keys)
+  // LLM API baseline state (keys stored server-side via /api/llm/keys)
   const [baselineMode, setBaselineMode] = useState<"local_bpe" | "llm_api">("local_bpe");
   const [selectedProvider, setSelectedProvider] = useState<LlmProviderId>("openrouter");
   const [selectedModel, setSelectedModel] = useState<string>(LLM_PROVIDERS.openrouter.defaultModel);
@@ -63,20 +56,6 @@ export default function HomePage() {
   const [llmInspect, setLlmInspect] = useState<LlmInspectComparison | null>(null);
   const [isMeasuringLlm, setIsMeasuringLlm] = useState(false);
   const [llmInspectError, setLlmInspectError] = useState<string | null>(null);
-
-  // Generation state (Left: Local H-Net, Right: Reference LLM API)
-  const [genPrefix, setGenPrefix] = useState(GENERATION_PREFIX_PRESETS[0].prefix);
-  const [maxNewBytes, setMaxNewBytes] = useState(64);
-  const [temperature, setTemperature] = useState(0.7);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [loadProgress, setLoadProgress] = useState<{ file: string; progress: number } | null>(null);
-  const [streamEvents, setStreamEvents] = useState<HnetGenerateByteEvent[]>([]);
-  const [doneSummary, setDoneSummary] = useState<HnetGenerateDone | null>(null);
-
-  const [isGeneratingLlm, setIsGeneratingLlm] = useState(false);
-  const [llmGenResult, setLlmGenResult] = useState<LlmGenerateComparison | null>(null);
-  const [llmGenHnetAudit, setLlmGenHnetAudit] = useState<HnetInspectResult | null>(null);
-  const [llmGenError, setLlmGenError] = useState<string | null>(null);
 
   const byteLength = useMemo(() => utf8Encoder.encode(text).length, [text]);
 
@@ -171,10 +150,9 @@ export default function HomePage() {
       overrideProvider?: LlmProviderId,
     ) => {
       if (!targetText.trim()) return;
-      let activeProvider = overrideProvider ?? selectedProvider;
+      const activeProvider = overrideProvider ?? selectedProvider;
       let activeModel = overrideModel ?? selectedModel;
 
-      // Auto-save unsaved draft key if the user pasted a key and clicked run directly
       if (apiKeyDraft.trim().length >= 4) {
         const saved = await saveKeyInternal(activeProvider, apiKeyDraft.trim());
         if (saved.ok) {
@@ -246,19 +224,24 @@ export default function HomePage() {
     async (targetText: string, targetPerturb: PerturbationKind, presetId: string | null) => {
       const client = clientRef.current;
       if (!client || targetText.trim().length === 0) return;
+      const seq = ++inspectSeqRef.current;
       setIsAnalyzing(true);
       setErrorMsg(null);
       try {
         const res = await client.inspect({ text: targetText, perturbation: targetPerturb, seed: 42 });
+        if (seq !== inspectSeqRef.current) return;
         setInspectResult(res);
         setInspectReady(true);
         if (presetId && targetPerturb === "none") {
           setPresetBenchmarks((prev) => ({ ...prev, [presetId]: res.telemetry }));
         }
       } catch (err) {
+        if (seq !== inspectSeqRef.current) return;
         setErrorMsg(err instanceof Error ? err.message : String(err));
       } finally {
-        setIsAnalyzing(false);
+        if (seq === inspectSeqRef.current) {
+          setIsAnalyzing(false);
+        }
       }
     },
     [],
@@ -283,11 +266,7 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    const client = new HnetClient(mode, (prog) => {
-      if (prog.stage === "generate") {
-        setLoadProgress({ file: prog.file, progress: prog.progress });
-      }
-    });
+    const client = new HnetClient(mode);
     clientRef.current = client;
 
     let cancelled = false;
@@ -342,83 +321,6 @@ export default function HomePage() {
     }
   };
 
-  const handleGenerate = async () => {
-    const client = clientRef.current;
-    if (!client || isGenerating) return;
-    setIsGenerating(true);
-    setStreamEvents([]);
-    setDoneSummary(null);
-    setErrorMsg(null);
-    try {
-      const summary = await client.generate({
-        prefix: genPrefix,
-        maxNewBytes,
-        temperature,
-        topK: 32,
-        onByte: (ev) => {
-          setStreamEvents((prev) => [...prev, ev]);
-        },
-      });
-      setDoneSummary(summary);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  const handleGenerateLlm = async () => {
-    if (isGeneratingLlm || !genPrefix.trim()) return;
-    let activeModel = selectedModel;
-    if (apiKeyDraft.trim().length >= 4) {
-      const saved = await saveKeyInternal(selectedProvider, apiKeyDraft.trim());
-      if (saved.ok) {
-        setApiKeyDraft("");
-        activeModel = saved.modelToUse;
-      }
-    }
-
-    setIsGeneratingLlm(true);
-    setLlmGenError(null);
-    setLlmGenHnetAudit(null);
-    try {
-      const res = await fetch("/api/llm/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: selectedProvider,
-          model: activeModel,
-          prefix: genPrefix,
-          maxTokens: Math.max(32, Math.min(256, maxNewBytes)),
-          temperature,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "LLM API generation failed");
-      }
-      const genRes = data as LlmGenerateComparison;
-      setLlmGenResult(genRes);
-
-      if (genRes.outputText.trim() && clientRef.current) {
-        const audit = await clientRef.current.inspect({
-          text: genRes.outputText,
-          perturbation: "none",
-          seed: 42,
-        });
-        setLlmGenHnetAudit(audit);
-      }
-    } catch (err) {
-      setLlmGenError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsGeneratingLlm(false);
-    }
-  };
-
-  const handleStop = () => {
-    clientRef.current?.abortGenerate();
-  };
-
   return (
     <div className="min-h-screen bg-[#0b0f17] text-slate-100">
       <HeaderBar mode={mode} manifest={manifest} inspectReady={inspectReady} />
@@ -432,11 +334,6 @@ export default function HomePage() {
             <strong>Runtime notice:</strong> {errorMsg}
           </div>
         ) : null}
-
-        <InvestorOverviewBar
-          inspectResult={inspectResult}
-          presetBenchmarks={presetBenchmarks}
-        />
 
         <LlmApiPanel
           baselineMode={baselineMode}
@@ -515,28 +412,6 @@ export default function HomePage() {
           isBenchmarking={isBenchmarking}
           trainingMetrics={trainingMetrics}
           onBenchmarkAll={() => void runBenchmarkAll()}
-        />
-
-        <AutocompletionPanel
-          prefix={genPrefix}
-          maxNewBytes={maxNewBytes}
-          temperature={temperature}
-          isGenerating={isGenerating}
-          loadProgress={loadProgress}
-          streamEvents={streamEvents}
-          doneSummary={doneSummary}
-          selectedProvider={selectedProvider}
-          selectedModel={selectedModel}
-          isGeneratingLlm={isGeneratingLlm}
-          llmGenResult={llmGenResult}
-          llmGenHnetAudit={llmGenHnetAudit}
-          llmGenError={llmGenError}
-          onPrefixChange={setGenPrefix}
-          onMaxNewBytesChange={setMaxNewBytes}
-          onTemperatureChange={setTemperature}
-          onGenerate={() => void handleGenerate()}
-          onStop={handleStop}
-          onGenerateLlm={() => void handleGenerateLlm()}
         />
       </main>
     </div>

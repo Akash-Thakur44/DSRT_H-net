@@ -71,12 +71,11 @@ export function LlmApiPanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="llm-api-heading" className="text-base font-semibold text-white">
-            Baseline Comparison Engine (Offline BPE vs. Live LLM APIs)
+          <h2 id="llm-api-heading" className="text-sm font-semibold text-white sm:text-base">
+            LLM Benchmark Baseline
           </h2>
           <p className="text-xs text-slate-400">
-            Compare H-Net dynamically against real provider tokenizers &amp; models (OpenRouter Free, Gemini, Claude, ChatGPT, Groq). Keys stay server-side via{" "}
-            <code className="font-mono text-sky-300">/api/llm/*</code>.
+            Compare H-Net chunks against standard offline BPE or live tokenizers from OpenRouter, Gemini, Claude, ChatGPT, and Groq.
           </p>
         </div>
 
@@ -123,99 +122,99 @@ export function LlmApiPanel({
         </div>
       </div>
 
-      {/* Provider & model picker */}
-      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
-          <label htmlFor="llm-provider-select" className="mb-1 block text-xs font-medium text-slate-300">
-            LLM Provider
-          </label>
-          <div id="llm-provider-select" className="flex flex-wrap gap-1.5" role="group" aria-label="LLM provider selection">
-            {LLM_PROVIDER_LIST.map((p) => {
-              const active = p.id === selectedProvider;
-              const configured = vaultStatus?.[p.id]?.configured;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    setUseCustomModel(false);
-                    onProviderChange(p.id);
-                    onModelChange(p.defaultModel);
-                    if (baselineMode === "llm_api" && !vaultStatus?.[p.id]?.configured) {
-                      setVaultOpen(true);
-                    }
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? "border-sky-400 bg-sky-500/20 text-sky-100"
-                      : "border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500"
-                  }`}
-                >
-                  <span>{p.label}</span>
-                  {configured ? (
-                    <CheckCircle2 className="h-3 w-3 text-emerald-400" aria-label="Key configured" />
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div>
-          <div className="mb-1 flex items-center justify-between text-xs">
-            <label htmlFor="llm-model-select" className="font-medium text-slate-300">
-              Target Model ({providerMeta.label}){" "}
-              <span className="text-[11px] text-slate-500">
-                • {modelSource === "live_api" ? "Live API list" : "Preset list"}
-              </span>
+      {baselineMode === "llm_api" || vaultOpen ? (
+        <div className="mt-3 grid grid-cols-1 gap-3 border-t border-slate-800/80 pt-3 md:grid-cols-2">
+          <div>
+            <label htmlFor="llm-provider-select" className="mb-1 block text-xs font-medium text-slate-300">
+              LLM Provider
             </label>
-            <button
-              type="button"
-              onClick={() => void onRefreshModels()}
-              disabled={isLoadingModels}
-              className="inline-flex items-center gap-1 text-[11px] text-sky-300 hover:text-sky-200 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3 w-3 ${isLoadingModels ? "animate-spin" : ""}`} aria-hidden="true" />
-              {isLoadingModels ? "Refreshing…" : "Refresh Models"}
-            </button>
+            <div id="llm-provider-select" className="flex flex-wrap gap-1.5" role="group" aria-label="LLM provider selection">
+              {LLM_PROVIDER_LIST.map((p) => {
+                const active = p.id === selectedProvider;
+                const configured = vaultStatus?.[p.id]?.configured;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setUseCustomModel(false);
+                      onProviderChange(p.id);
+                      onModelChange(p.defaultModel);
+                      if (baselineMode === "llm_api" && !vaultStatus?.[p.id]?.configured) {
+                        setVaultOpen(true);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? "border-sky-400 bg-sky-500/20 text-sky-100"
+                        : "border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500"
+                    }`}
+                  >
+                    <span>{p.label}</span>
+                    {configured ? (
+                      <CheckCircle2 className="h-3 w-3 text-emerald-400" aria-label="Key configured" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <select
-              id="llm-model-select"
-              value={isPresetModel ? selectedModel : "__custom__"}
-              onChange={(e) => {
-                if (e.target.value === "__custom__") {
-                  setUseCustomModel(true);
-                } else {
-                  setUseCustomModel(false);
-                  onModelChange(e.target.value);
-                }
-              }}
-              className="flex-1 rounded-lg border border-slate-700 bg-[#0b0f17] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-            >
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-              <option value="__custom__">Custom model ID…</option>
-            </select>
 
-            {useCustomModel || !isPresetModel ? (
-              <input
-                type="text"
-                aria-label="Custom model ID"
-                value={selectedModel}
-                onChange={(e) => onModelChange(e.target.value)}
-                placeholder="e.g. openrouter/free or gemini-2.5-flash"
-                className="flex-1 rounded-lg border border-slate-700 bg-[#0b0f17] px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-              />
-            ) : null}
+          <div>
+            <div className="mb-1 flex items-center justify-between text-xs">
+              <label htmlFor="llm-model-select" className="font-medium text-slate-300">
+                Target Model ({providerMeta.label}){" "}
+                <span className="text-[11px] text-slate-500">
+                  • {modelSource === "live_api" ? "Live API list" : "Preset list"}
+                </span>
+              </label>
+              <button
+                type="button"
+                onClick={() => void onRefreshModels()}
+                disabled={isLoadingModels}
+                className="inline-flex items-center gap-1 text-[11px] text-sky-300 hover:text-sky-200 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3 w-3 ${isLoadingModels ? "animate-spin" : ""}`} aria-hidden="true" />
+                {isLoadingModels ? "Refreshing…" : "Refresh Models"}
+              </button>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <select
+                id="llm-model-select"
+                value={isPresetModel ? selectedModel : "__custom__"}
+                onChange={(e) => {
+                  if (e.target.value === "__custom__") {
+                    setUseCustomModel(true);
+                  } else {
+                    setUseCustomModel(false);
+                    onModelChange(e.target.value);
+                  }
+                }}
+                className="flex-1 rounded-lg border border-slate-700 bg-[#0b0f17] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              >
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+                <option value="__custom__">Custom model ID…</option>
+              </select>
+
+              {useCustomModel || !isPresetModel ? (
+                <input
+                  type="text"
+                  aria-label="Custom model ID"
+                  value={selectedModel}
+                  onChange={(e) => onModelChange(e.target.value)}
+                  placeholder="e.g. openrouter/free or gemini-2.5-flash"
+                  className="flex-1 rounded-lg border border-slate-700 bg-[#0b0f17] px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+                />
+              ) : null}
+            </div>
           </div>
         </div>
-      </div>
+      ) : null}
 
-      {/* Expandable server-side key vault */}
       {vaultOpen ? (
         <div
           data-testid="llm-api-vault"
@@ -234,9 +233,8 @@ export function LlmApiPanel({
           </div>
 
           <p className="mt-1 text-[11px] text-slate-400">
-            Keys are posted to <code className="font-mono">/api/llm/keys</code>, encrypted with AES-256-GCM into an{" "}
-            <code className="font-mono">HttpOnly</code> server session cookie, and never stored in{" "}
-            <code className="font-mono">localStorage</code> or returned to browser JavaScript.
+            Keys are encrypted server-side via <code className="font-mono">/api/llm/keys</code> into an{" "}
+            <code className="font-mono">HttpOnly</code> session cookie and never stored in browser storage.
           </p>
 
           <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
