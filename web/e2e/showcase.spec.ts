@@ -28,6 +28,12 @@ test.describe("DSRT-HNet-0.02B V5 Preview Showcase", () => {
     await expect(page.getByTestId("runtime-mode-badge")).toContainText(/In-Browser ONNX INT8|Fixture Mode/);
     await expect(page.getByTestId("model-metadata-pill")).toBeVisible();
 
+    // Investor Overview & Presenter Script toggle
+    await expect(page.getByText("How H-Net Cuts Enterprise Token Waste & Transformer Compute")).toBeVisible();
+    await page.getByRole("button", { name: /Presenter Script/i }).click();
+    await expect(page.getByTestId("investor-presenter-guide")).toBeVisible();
+    await page.getByRole("button", { name: /Hide Presenter Script/i }).click();
+
     // Wait for initial inspection results
     await expect(page.getByTestId("hnet-chunk-pill").first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("bpe-token-pill").first()).toBeVisible();

@@ -1,29 +1,39 @@
 {
-  "modelId": "dsrt-hnet-0.02b-v5-preview",
-  "parameterCount": 16920320,
+  "modelId": "dsrt-hnet-0.025b-v5",
+  "parameterCount": 23163904,
   "quantization": "INT8-dynamic",
-  "totalOnnxBytes": 22134409,
+  "totalOnnxBytes": 36031186,
   "fileSizes": {
-    "hnet_inspect.int8.onnx": 2092643,
-    "hnet_outer_step.int8.onnx": 2077900,
-    "hnet_main_step.int8.onnx": 16072844,
-    "hnet_decoder_step.int8.onnx": 1891022
+    "hnet_inspect.int8.onnx": 5200684,
+    "hnet_outer_step.int8.onnx": 5180462,
+    "hnet_main_step.int8.onnx": 20734218,
+    "hnet_decoder_step.int8.onnx": 4915822
   },
   "sha256": {
-    "hnet_inspect.int8.onnx": "81ce739fd737747cfaa23173e8d8640da05c7f0ec0b2c0347eaae4030cc73407",
-    "hnet_outer_step.int8.onnx": "387ed175d9421d4a62eed9aefd6f32ccb25b7d01940c0abbb9f1f12e8dc7eac2",
-    "hnet_main_step.int8.onnx": "0f08f15a2e63edff85360086b8c35850efaf4a7601889b89778f21cb0597fa9f",
-    "hnet_decoder_step.int8.onnx": "3a23005053bce4afc62e52e5eb147455cc94943fbc98c9d6a640e79dbed8f593"
+    "hnet_inspect.int8.onnx": "021f9573c08d4563c8b447db4b0e68d3dd60238e15895b43e6f605cd18aedc05",
+    "hnet_outer_step.int8.onnx": "7d53036cc0ba1f6e51d5e57075a5b4707fe45c8e561118d3ba9c58dbc6d47787",
+    "hnet_main_step.int8.onnx": "e9fc78676478e5bcc08ee4fc399db692e395ffd0c5cdeb216b1a509a54cd552b",
+    "hnet_decoder_step.int8.onnx": "072dca8350e78ae7e71adf12adcecda2160dab7acadc13713512813a024157ff"
   },
-  "targetCompressionN": 5.0,
-  "finalValBpb": 0.5712,
-  "observedBytesPerChunk": 3.211,
-  "trainedBytes": 130400256,
-  "outerFlopsPerByte": 2095488,
-  "mainFlopsPerStep": 31621120,
+  "targetCompressionN": 6.5,
+  "finalValBpb": 1.357,
+  "observedBytesPerChunk": 6.27,
+  "trainedBytes": 60604416,
+  "outerFlopsPerByte": 5261824,
+  "mainFlopsPerStep": 40894464,
+  "architecture": {
+    "dOuter": 256,
+    "dMain": 512,
+    "outerLayers": 3,
+    "convKernelSize": 6,
+    "mainLayers": 6,
+    "numHeads": 8,
+    "headDim": 64,
+    "maxMainSeqLen": 512
+  },
   "parity": {
-    "fp32InspectMaxAbsErr": 1.1920928955078125e-07,
-    "fp32StepMaxAbsErr": 9.5367431640625e-06,
+    "fp32InspectMaxAbsErr": 2.086162567138672e-07,
+    "fp32StepMaxAbsErr": 1.049041748046875e-05,
     "int8BoundaryAgreement": 1.0
   }
 }

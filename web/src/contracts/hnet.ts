@@ -110,6 +110,18 @@ export const ModelManifestSchema = z.object({
   trainedBytes: z.number().int().nonnegative(),
   outerFlopsPerByte: z.number().positive(),
   mainFlopsPerStep: z.number().positive(),
+  architecture: z
+    .object({
+      dOuter: z.number().int().positive(),
+      dMain: z.number().int().positive(),
+      outerLayers: z.number().int().positive(),
+      convKernelSize: z.number().int().positive(),
+      mainLayers: z.number().int().positive(),
+      numHeads: z.number().int().positive(),
+      headDim: z.number().int().positive(),
+      maxMainSeqLen: z.number().int().positive(),
+    })
+    .optional(),
 });
 export type ModelManifest = z.infer<typeof ModelManifestSchema>;
 

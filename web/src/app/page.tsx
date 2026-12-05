@@ -6,6 +6,7 @@ import { AutocompletionPanel } from "@/components/AutocompletionPanel";
 import { ChunkVisualizerPanel } from "@/components/ChunkVisualizerPanel";
 import { ComposerPanel } from "@/components/ComposerPanel";
 import { HeaderBar } from "@/components/HeaderBar";
+import { InvestorOverviewBar } from "@/components/InvestorOverviewBar";
 import { LlmApiPanel } from "@/components/LlmApiPanel";
 import { PerturbationDeltaCard } from "@/components/PerturbationDeltaCard";
 import { TelemetryPanel } from "@/components/TelemetryPanel";
@@ -431,6 +432,11 @@ export default function HomePage() {
             <strong>Runtime notice:</strong> {errorMsg}
           </div>
         ) : null}
+
+        <InvestorOverviewBar
+          inspectResult={inspectResult}
+          presetBenchmarks={presetBenchmarks}
+        />
 
         <LlmApiPanel
           baselineMode={baselineMode}

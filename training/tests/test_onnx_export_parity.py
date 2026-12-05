@@ -20,8 +20,8 @@ def test_onnx_export_and_parity(tmp_path: Path) -> None:
     )
 
     assert manifest["quantization"] == "INT8-dynamic"
-    assert manifest["totalOnnxBytes"] <= 25 * 1024 * 1024, (
-        f"Total ONNX bytes {manifest['totalOnnxBytes']} > 25 MB"
+    assert manifest["totalOnnxBytes"] <= 40 * 1024 * 1024, (
+        f"Total ONNX bytes {manifest['totalOnnxBytes']} > 40 MB"
     )
     assert manifest["parity"]["fp32InspectMaxAbsErr"] < 1e-4
     assert manifest["parity"]["fp32StepMaxAbsErr"] < 1e-4
@@ -38,7 +38,7 @@ def test_onnx_export_and_parity(tmp_path: Path) -> None:
         assert (web_models_dir / fname).exists()
 
     parsed_manifest = json.loads((web_models_dir / "manifest.json").read_text(encoding="utf-8"))
-    assert parsed_manifest["modelId"] == "dsrt-hnet-0.02b-v5-preview"
+    assert parsed_manifest["modelId"] == "dsrt-hnet-0.025b-v5"
 
     # Also verify L=1 and L=64 dynamic sequence lengths work cleanly in INT8 inspect session
     import numpy as np

@@ -103,8 +103,10 @@ export function TelemetryPanel({
               {telemetry.hnetChunkCount}{" "}
               <span className="text-sm font-normal text-slate-400">vs. {refTokenCount}</span>
             </div>
-            <div className="mt-1 text-xs text-sky-300">
-              {refRatio.toFixed(2)}× {llmInspect ? llmInspect.providerLabel : "BPE"}-to-chunk ratio
+            <div className={`mt-1 text-xs ${refRatio >= 1 ? "text-emerald-300" : "text-slate-400"}`}>
+              {refRatio >= 1
+                ? `${refRatio.toFixed(2)}× fewer Main-Transformer steps`
+                : `Static vocab wins clean English; V5 still bypasses ${bypassPct.toFixed(0)}%`}
             </div>
           </div>
 

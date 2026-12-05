@@ -16,18 +16,18 @@ from torch.utils.checkpoint import checkpoint
 class HNetConfig:
     vocab_size: int = 257  # 0..255 raw UTF-8 bytes + 256 BOS
     bos_token_id: int = 256
-    d_outer: int = 192
+    d_outer: int = 256
     d_main: int = 512
-    outer_layers: int = 2
-    conv_kernel_size: int = 4
-    main_layers: int = 5
+    outer_layers: int = 3
+    conv_kernel_size: int = 6
+    main_layers: int = 6
     num_heads: int = 8
     head_dim: int = 64
-    mlp_hidden: int = 1376
+    mlp_hidden: int = 1536
     max_main_seq_len: int = 512
     max_inspect_len: int = 1024
-    target_compression_n: float = 5.0
-    ratio_loss_alpha: float = 0.03
+    target_compression_n: float = 6.5
+    ratio_loss_alpha: float = 0.08
     rope_theta: float = 10000.0
     rms_norm_eps: float = 1e-6
     gradient_checkpointing: bool = False
@@ -422,6 +422,9 @@ class HNetModel(nn.Module):
         self,
         input_ids: torch.Tensor,
         targets: Optional[torch.Tensor] = None,
+        boundary_targets: Optional[torch.Tensor] = None,
+        boundary_mask: Optional[torch.Tensor] = None,
+        boundary_align_weight: float = 0.0,
     ) -> dict[str, torch.Tensor]:
         """Full causal forward pass returning logits, routing tensors, and optional loss breakdown."""
         b, seq_len = input_ids.shape
@@ -498,14 +501,39 @@ class HNetModel(nn.Module):
                     logits.float().view(-1, self.config.vocab_size),
                     targets.view(-1),
                 )
-                f_ratio = flags_f.mean()
-                g_ratio = probs.mean()
+                # Per-sequence ratio loss prevents easy/repetitive sequences from subsidizing English
+                f_seq = flags_f.mean(dim=1)
+                g_seq = probs.mean(dim=1)
                 n0 = self.config.target_compression_n
-                loss_ratio = (n0 / (n0 - 1.0)) * ((n0 - 1.0) * f_ratio * g_ratio + (1.0 - f_ratio) * (1.0 - g_ratio))
-                loss_total = loss_ar + self.config.ratio_loss_alpha * loss_ratio
+                loss_ratio_seq = (n0 / (n0 - 1.0)) * (
+                    (n0 - 1.0) * f_seq * g_seq + (1.0 - f_seq) * (1.0 - g_seq)
+                )
+                loss_ratio = loss_ratio_seq.mean()
+                f_ratio = f_seq.mean()
+                g_ratio = g_seq.mean()
+
+                loss_align = logits.new_zeros((), dtype=torch.float32)
+                if boundary_targets is not None and boundary_align_weight > 0.0:
+                    # Exclude position 0 (always p_0 = 1.0) from BCE alignment
+                    p_tail = probs[:, 1:].clamp(1e-5, 1.0 - 1e-5)
+                    t_tail = boundary_targets[:, 1:].float()
+                    bce = -(t_tail * torch.log(p_tail) + (1.0 - t_tail) * torch.log(1.0 - p_tail))
+                    if boundary_mask is not None:
+                        m_tail = boundary_mask[:, 1:].float()
+                        denom = m_tail.sum().clamp_min(1.0)
+                        loss_align = (bce * m_tail).sum() / denom
+                    else:
+                        loss_align = bce.mean()
+
+                loss_total = (
+                    loss_ar
+                    + self.config.ratio_loss_alpha * loss_ratio
+                    + boundary_align_weight * loss_align
+                )
                 result["loss"] = loss_total
                 result["loss_ar"] = loss_ar
                 result["loss_ratio"] = loss_ratio
+                result["loss_align"] = loss_align
                 result["compression_f"] = f_ratio
                 result["compression_g"] = g_ratio
 

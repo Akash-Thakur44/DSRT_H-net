@@ -337,7 +337,7 @@ def export_all(
     observed_bytes_per_chunk = round(1.0 / max(obs_ratio, 1e-6), 3)
 
     manifest = {
-        "modelId": "dsrt-hnet-0.02b-v5-preview",
+        "modelId": "dsrt-hnet-0.025b-v5",
         "parameterCount": model.count_parameters(),
         "quantization": "INT8-dynamic",
         "totalOnnxBytes": total_onnx_bytes,
@@ -349,6 +349,16 @@ def export_all(
         "trainedBytes": int(last_metric.get("trainBytesSeen", 0)),
         "outerFlopsPerByte": outer_flops,
         "mainFlopsPerStep": main_flops,
+        "architecture": {
+            "dOuter": cfg.d_outer,
+            "dMain": cfg.d_main,
+            "outerLayers": cfg.outer_layers,
+            "convKernelSize": cfg.conv_kernel_size,
+            "mainLayers": cfg.main_layers,
+            "numHeads": cfg.num_heads,
+            "headDim": cfg.head_dim,
+            "maxMainSeqLen": cfg.max_main_seq_len,
+        },
         "parity": parity,
     }
 

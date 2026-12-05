@@ -20,15 +20,31 @@ import {
   MAX_PREFIX_BYTES,
 } from "@/lib/telemetry";
 
-const MODEL_CACHE_NAME = "dsrt-hnet-v5-models-v1";
+const MODEL_CACHE_NAME = "dsrt-hnet-v5-models-v2";
 const BOS_TOKEN_ID = 256;
-const D_OUTER = 192;
-const OUTER_LAYERS = 2;
-const CONV_CACHE_LEN = 3;
-const MAIN_LAYERS = 5;
-const NUM_HEADS = 8;
-const MAX_MAIN_SEQ = 512;
-const HEAD_DIM = 64;
+
+interface RuntimeArch {
+  dOuter: number;
+  outerLayers: number;
+  convCacheLen: number;
+  mainLayers: number;
+  numHeads: number;
+  maxMainSeq: number;
+  headDim: number;
+}
+
+function getArch(mf: ModelManifest): RuntimeArch {
+  const a = mf.architecture;
+  return {
+    dOuter: a?.dOuter ?? 192,
+    outerLayers: a?.outerLayers ?? 2,
+    convCacheLen: (a?.convKernelSize ?? 4) - 1,
+    mainLayers: a?.mainLayers ?? 5,
+    numHeads: a?.numHeads ?? 8,
+    maxMainSeq: a?.maxMainSeqLen ?? 512,
+    headDim: a?.headDim ?? 64,
+  };
+}
 
 let manifest: ModelManifest | null = null;
 let inspectSession: ort.InferenceSession | null = null;
@@ -235,13 +251,14 @@ function copyKvSlice(
   dst: Float32Array,
   src: Float32Array,
   posIdx: number,
+  arch: RuntimeArch,
 ): void {
-  // src: [5, 1, 8, 1, 64], dst: [5, 1, 8, 512, 64]
-  for (let layer = 0; layer < MAIN_LAYERS; layer++) {
-    for (let head = 0; head < NUM_HEADS; head++) {
-      const srcOffset = (layer * NUM_HEADS + head) * HEAD_DIM;
-      const dstOffset = ((layer * NUM_HEADS + head) * MAX_MAIN_SEQ + posIdx) * HEAD_DIM;
-      for (let d = 0; d < HEAD_DIM; d++) {
+  // src: [mainLayers, 1, numHeads, 1, headDim], dst: [mainLayers, 1, numHeads, maxMainSeq, headDim]
+  for (let layer = 0; layer < arch.mainLayers; layer++) {
+    for (let head = 0; head < arch.numHeads; head++) {
+      const srcOffset = (layer * arch.numHeads + head) * arch.headDim;
+      const dstOffset = ((layer * arch.numHeads + head) * arch.maxMainSeq + posIdx) * arch.headDim;
+      for (let d = 0; d < arch.headDim; d++) {
         dst[dstOffset + d] = src[srcOffset + d];
       }
     }
@@ -250,7 +267,8 @@ function copyKvSlice(
 
 async function handleGenerate(req: Extract<WorkerRequest, { type: "GENERATE_REQUEST" }>): Promise<void> {
   abortFlag = false;
-  const { outer, main, decoder } = await ensureGenerateSessions();
+  const { outer, main, decoder, mf } = await ensureGenerateSessions();
+  const arch = getArch(mf);
 
   const maxNewBytes = Math.max(16, Math.min(150, Math.floor(req.maxNewBytes)));
   const temperature = Math.max(0.0, Math.min(1.5, req.temperature));
@@ -259,14 +277,14 @@ async function handleGenerate(req: Extract<WorkerRequest, { type: "GENERATE_REQU
   const { bytes: prefixBytes } = encodeUtf8Capped(req.prefix, MAX_PREFIX_BYTES);
   const prefillTokens: number[] = [BOS_TOKEN_ID, ...Array.from(prefixBytes)];
 
-  let encConvBuf: Float32Array = new Float32Array(OUTER_LAYERS * 1 * D_OUTER * CONV_CACHE_LEN);
-  let encGruH: Float32Array = new Float32Array(OUTER_LAYERS * 1 * D_OUTER);
-  let decConvBuf: Float32Array = new Float32Array(OUTER_LAYERS * 1 * D_OUTER * CONV_CACHE_LEN);
-  let decGruH: Float32Array = new Float32Array(OUTER_LAYERS * 1 * D_OUTER);
-  let lastKey: Float32Array = new Float32Array(1 * D_OUTER);
-  const zSmooth = new Float32Array(1 * 1 * D_OUTER);
-  const kCache = new Float32Array(MAIN_LAYERS * 1 * NUM_HEADS * MAX_MAIN_SEQ * HEAD_DIM);
-  const vCache = new Float32Array(MAIN_LAYERS * 1 * NUM_HEADS * MAX_MAIN_SEQ * HEAD_DIM);
+  let encConvBuf: Float32Array = new Float32Array(arch.outerLayers * 1 * arch.dOuter * arch.convCacheLen);
+  let encGruH: Float32Array = new Float32Array(arch.outerLayers * 1 * arch.dOuter);
+  let decConvBuf: Float32Array = new Float32Array(arch.outerLayers * 1 * arch.dOuter * arch.convCacheLen);
+  let decGruH: Float32Array = new Float32Array(arch.outerLayers * 1 * arch.dOuter);
+  let lastKey: Float32Array = new Float32Array(1 * arch.dOuter);
+  const zSmooth = new Float32Array(1 * 1 * arch.dOuter);
+  const kCache = new Float32Array(arch.mainLayers * 1 * arch.numHeads * arch.maxMainSeq * arch.headDim);
+  const vCache = new Float32Array(arch.mainLayers * 1 * arch.numHeads * arch.maxMainSeq * arch.headDim);
 
   let mainStepIdx = 0;
   let mainInvocations = 0;
@@ -283,9 +301,9 @@ async function handleGenerate(req: Extract<WorkerRequest, { type: "GENERATE_REQU
     const stepT0 = performance.now();
     const outerOut = await outer.run({
       byte_id: new ort.Tensor("int64", BigInt64Array.from([BigInt(tokenId)]), [1, 1]),
-      enc_conv_buf: new ort.Tensor("float32", encConvBuf, [OUTER_LAYERS, 1, D_OUTER, CONV_CACHE_LEN]),
-      enc_gru_h: new ort.Tensor("float32", encGruH, [OUTER_LAYERS, 1, D_OUTER]),
-      last_key: new ort.Tensor("float32", lastKey, [1, D_OUTER]),
+      enc_conv_buf: new ort.Tensor("float32", encConvBuf, [arch.outerLayers, 1, arch.dOuter, arch.convCacheLen]),
+      enc_gru_h: new ort.Tensor("float32", encGruH, [arch.outerLayers, 1, arch.dOuter]),
+      last_key: new ort.Tensor("float32", lastKey, [1, arch.dOuter]),
       is_first: new ort.Tensor("int64", BigInt64Array.from([isFirst ? 1n : 0n]), [1]),
     });
 
@@ -297,28 +315,28 @@ async function handleGenerate(req: Extract<WorkerRequest, { type: "GENERATE_REQU
     lastKey = new Float32Array(outerOut.next_key.data as Float32Array);
 
     let routedToMain = false;
-    if (bVal === 1 && mainStepIdx < MAX_MAIN_SEQ) {
+    if (bVal === 1 && mainStepIdx < arch.maxMainSeq) {
       routedToMain = true;
-      const attnMask = new Float32Array(MAX_MAIN_SEQ).fill(-1e4);
+      const attnMask = new Float32Array(arch.maxMainSeq).fill(-1e4);
       for (let i = 0; i < mainStepIdx; i++) {
         attnMask[i] = 0.0;
       }
       const mainOut = await main.run({
-        x_hat: new ort.Tensor("float32", xHat, [1, 1, D_OUTER]),
-        k_cache: new ort.Tensor("float32", kCache, [MAIN_LAYERS, 1, NUM_HEADS, MAX_MAIN_SEQ, HEAD_DIM]),
-        v_cache: new ort.Tensor("float32", vCache, [MAIN_LAYERS, 1, NUM_HEADS, MAX_MAIN_SEQ, HEAD_DIM]),
+        x_hat: new ort.Tensor("float32", xHat, [1, 1, arch.dOuter]),
+        k_cache: new ort.Tensor("float32", kCache, [arch.mainLayers, 1, arch.numHeads, arch.maxMainSeq, arch.headDim]),
+        v_cache: new ort.Tensor("float32", vCache, [arch.mainLayers, 1, arch.numHeads, arch.maxMainSeq, arch.headDim]),
         pos_id: new ort.Tensor("int64", BigInt64Array.from([BigInt(mainStepIdx)]), [1]),
-        attn_mask: new ort.Tensor("float32", attnMask, [1, 1, 1, MAX_MAIN_SEQ]),
+        attn_mask: new ort.Tensor("float32", attnMask, [1, 1, 1, arch.maxMainSeq]),
       });
 
       const zHat = mainOut.z_hat.data as Float32Array;
-      copyKvSlice(kCache, mainOut.k_cur.data as Float32Array, mainStepIdx);
-      copyKvSlice(vCache, mainOut.v_cur.data as Float32Array, mainStepIdx);
+      copyKvSlice(kCache, mainOut.k_cur.data as Float32Array, mainStepIdx, arch);
+      copyKvSlice(vCache, mainOut.v_cur.data as Float32Array, mainStepIdx, arch);
 
       if (mainStepIdx === 0) {
         zSmooth.set(zHat);
       } else {
-        for (let i = 0; i < D_OUTER; i++) {
+        for (let i = 0; i < arch.dOuter; i++) {
           zSmooth[i] = pVal * zHat[i] + (1.0 - pVal) * zSmooth[i];
         }
       }
@@ -329,10 +347,10 @@ async function handleGenerate(req: Extract<WorkerRequest, { type: "GENERATE_REQU
     }
 
     const decOut = await decoder.run({
-      x_hat: new ort.Tensor("float32", xHat, [1, 1, D_OUTER]),
-      z_smooth: new ort.Tensor("float32", zSmooth, [1, 1, D_OUTER]),
-      dec_conv_buf: new ort.Tensor("float32", decConvBuf, [OUTER_LAYERS, 1, D_OUTER, CONV_CACHE_LEN]),
-      dec_gru_h: new ort.Tensor("float32", decGruH, [OUTER_LAYERS, 1, D_OUTER]),
+      x_hat: new ort.Tensor("float32", xHat, [1, 1, arch.dOuter]),
+      z_smooth: new ort.Tensor("float32", zSmooth, [1, 1, arch.dOuter]),
+      dec_conv_buf: new ort.Tensor("float32", decConvBuf, [arch.outerLayers, 1, arch.dOuter, arch.convCacheLen]),
+      dec_gru_h: new ort.Tensor("float32", decGruH, [arch.outerLayers, 1, arch.dOuter]),
     });
 
     lastLogits = decOut.logits.data as Float32Array;

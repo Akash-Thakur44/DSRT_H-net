@@ -50,7 +50,7 @@ def test_gradient_flow_to_all_submodules() -> None:
     assert model.lm_head.weight.grad.abs().sum() > 0
 
 
-def test_parameter_count_approx_17m() -> None:
+def test_parameter_count_within_browser_budget() -> None:
     model = HNetModel(HNetConfig())
     n_params = model.count_parameters()
-    assert 16_000_000 <= n_params <= 18_000_000, f"Expected ~17M params, got {n_params:,}"
+    assert 16_000_000 <= n_params <= 28_000_000, f"Expected 16M–28M params, got {n_params:,}"

@@ -1,4 +1,4 @@
-"""GTX 1650-safe FP16 training loop with FP32 routing/EMA/loss guards and metric logging."""
+"""GTX 1650-safe FP16 training loop with per-sequence ratio loss, phrase-merged English boundary distillation, and metric logging."""
 
 from __future__ import annotations
 
@@ -12,13 +12,105 @@ from typing import Optional
 
 import numpy as np
 from safetensors.torch import load_file, save_file
+import tiktoken
 import torch
 
 from .model import HNetConfig, HNetModel
 
 
+_CL100K = tiktoken.get_encoding("cl100k_base")
+_SHORT_MERGE_WORDS = {
+    b" a",
+    b" an",
+    b" the",
+    b" of",
+    b" to",
+    b" in",
+    b" is",
+    b" as",
+    b" at",
+    b" by",
+    b" on",
+    b" or",
+    b" and",
+    b" for",
+    b" with",
+    b" from",
+    b" that",
+    b" this",
+    b" into",
+}
+
+
+def compute_phrase_merged_boundaries(
+    byte_seq: np.ndarray,
+    max_chunk_bytes: int = 12,
+) -> tuple[np.ndarray, float]:
+    """Compute target English/Code chunk boundaries from cl100k_base with short-token merging.
+
+    Merging short function tokens (< 4 bytes or common function words) teaches H-Net to match
+    or beat standard BPE compression on clean English prose while remaining 100% byte-level.
+    Returns (boundary_flags [L] float32, mask_weight 1.0 if ASCII-dominant else 0.0).
+    """
+    seq_len = len(byte_seq)
+    flags = np.zeros(seq_len, dtype=np.float32)
+    flags[0] = 1.0
+
+    # Only supervise boundaries on ASCII-dominant sequences; let non-ASCII learn pure unsupervised compression
+    ascii_ratio = float(np.mean(byte_seq < 128))
+    if ascii_ratio < 0.94:
+        return flags, 0.0
+
+    raw_bytes = byte_seq.tobytes()
+    text = raw_bytes.decode("utf-8", errors="ignore")
+    if not text:
+        return flags, 0.0
+
+    token_ids = _CL100K.encode_ordinary(text)
+    spans: list[tuple[int, int, bytes]] = []
+    offset = 0
+    for tid in token_ids:
+        tok_bytes = _CL100K.decode_single_token_bytes(tid)
+        blen = len(tok_bytes)
+        if offset >= seq_len:
+            break
+        end = min(seq_len, offset + blen)
+        spans.append((offset, end, tok_bytes))
+        offset = end
+
+    if not spans:
+        return flags, 0.0
+
+    merged: list[tuple[int, int]] = []
+    for start, end, tok_bytes in spans:
+        if not merged:
+            merged.append((start, end))
+            continue
+        prev_start, prev_end = merged[-1]
+        prev_len = prev_end - prev_start
+        cur_len = end - start
+        should_merge = (
+            b"\n" not in tok_bytes
+            and prev_len + cur_len <= max_chunk_bytes
+            and (
+                cur_len <= 3
+                or tok_bytes.lower() in _SHORT_MERGE_WORDS
+                or prev_len <= 3
+            )
+        )
+        if should_merge:
+            merged[-1] = (prev_start, end)
+        else:
+            merged.append((start, end))
+
+    for start, _ in merged:
+        if 0 <= start < seq_len:
+            flags[start] = 1.0
+    return flags, 1.0
+
+
 class ByteStreamDataset:
-    """Memory-mapped flat UTF-8 byte stream sampler."""
+    """Memory-mapped flat UTF-8 byte stream sampler with optional phrase-merged boundary supervision."""
 
     def __init__(self, bin_path: Path, seq_len: int, bos_token_id: int = 256) -> None:
         if not bin_path.exists():
@@ -29,22 +121,61 @@ class ByteStreamDataset:
         if len(self.data) <= seq_len + 2:
             raise ValueError(f"Corpus {bin_path} ({len(self.data)} bytes) is too small for seq_len={seq_len}")
 
-    def sample_batch(self, batch_size: int, generator: Optional[torch.Generator] = None) -> tuple[torch.Tensor, torch.Tensor]:
+    def sample_batch(
+        self,
+        batch_size: int,
+        generator: Optional[torch.Generator] = None,
+        with_boundary_targets: bool = False,
+    ) -> tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor]]:
         max_start = len(self.data) - (self.seq_len + 1)
         starts = torch.randint(0, max_start, (batch_size,), generator=generator).tolist()
         inputs = torch.empty((batch_size, self.seq_len), dtype=torch.long)
         targets = torch.empty((batch_size, self.seq_len), dtype=torch.long)
+
+        b_targets = torch.zeros((batch_size, self.seq_len), dtype=torch.float32) if with_boundary_targets else None
+        b_masks = torch.zeros((batch_size, self.seq_len), dtype=torch.float32) if with_boundary_targets else None
+
         for i, s in enumerate(starts):
             window = np.asarray(self.data[s : s + self.seq_len + 1], dtype=np.int64)
+            # 10% online case-perturbation augmentation on ASCII windows so boundary detection stays case-invariant
+            if with_boundary_targets and i % 10 == 9 and float(np.mean(window < 128)) >= 0.94:
+                clean_for_boundaries = window[: self.seq_len].astype(np.uint8)
+                b_flags_aug, m_w_aug = compute_phrase_merged_boundaries(clean_for_boundaries)
+                # Randomly toggle ASCII letters in window without changing byte offsets
+                aug_window = window.copy()
+                alpha_mask = ((aug_window >= 65) & (aug_window <= 90)) | ((aug_window >= 97) & (aug_window <= 122))
+                flip = torch.rand(len(aug_window), generator=generator).numpy() < 0.35
+                aug_window[alpha_mask & flip] ^= 32
+                inputs[i] = torch.from_numpy(aug_window[: self.seq_len])
+                targets[i] = torch.from_numpy(aug_window[1 : self.seq_len + 1])
+                if b_targets is not None and b_masks is not None:
+                    b_targets[i] = torch.from_numpy(b_flags_aug)
+                    b_masks[i, :] = m_w_aug
+                continue
+
             # Half the windows start with BOS so the model learns both BOS-prefill and raw-byte inspect
             if i % 2 == 0:
-                inputs[i, 0] = self.bos_token_id
-                inputs[i, 1:] = torch.from_numpy(window[: self.seq_len - 1])
+                in_np = np.empty(self.seq_len, dtype=np.int64)
+                in_np[0] = self.bos_token_id
+                in_np[1:] = window[: self.seq_len - 1]
+                inputs[i] = torch.from_numpy(in_np)
                 targets[i] = torch.from_numpy(window[: self.seq_len])
+                if with_boundary_targets and b_targets is not None and b_masks is not None:
+                    # Supervise bytes 1..L-1 (excluding BOS at index 0)
+                    b_flags, m_w = compute_phrase_merged_boundaries(window[: self.seq_len - 1].astype(np.uint8))
+                    b_targets[i, 1:] = torch.from_numpy(b_flags)
+                    b_targets[i, 0] = 1.0
+                    b_masks[i, :] = m_w
             else:
-                inputs[i] = torch.from_numpy(window[: self.seq_len])
+                in_bytes = window[: self.seq_len]
+                inputs[i] = torch.from_numpy(in_bytes)
                 targets[i] = torch.from_numpy(window[1 : self.seq_len + 1])
-        return inputs, targets
+                if with_boundary_targets and b_targets is not None and b_masks is not None:
+                    b_flags, m_w = compute_phrase_merged_boundaries(in_bytes.astype(np.uint8))
+                    b_targets[i] = torch.from_numpy(b_flags)
+                    b_masks[i, :] = m_w
+
+        return inputs, targets, b_targets, b_masks
 
 
 def build_optimizer(model: HNetModel, base_lr: float = 5e-4, weight_decay: float = 0.1) -> torch.optim.AdamW:
@@ -102,7 +233,7 @@ def evaluate_validation(
         else nullcontext()
     )
     for _ in range(eval_batches):
-        x, y = val_ds.sample_batch(batch_size, generator=gen)
+        x, y, _, _ = val_ds.sample_batch(batch_size, generator=gen, with_boundary_targets=False)
         x = x.to(device, non_blocking=True)
         y = y.to(device, non_blocking=True)
         with amp_ctx:
@@ -144,12 +275,13 @@ def train(
     out_dir: Path,
     seq_len: int = 512,
     micro_batch: int = 4,
-    grad_accum: int = 16,
-    max_steps: int = 8000,
+    grad_accum: int = 8,
+    max_steps: int = 4000,
     base_lr: float = 5e-4,
-    eval_every: int = 250,
-    save_every: int = 500,
+    eval_every: int = 100,
+    save_every: int = 200,
     eval_batches: int = 8,
+    boundary_align_weight: float = 0.30,
     grad_checkpoint: bool = False,
     device_str: Optional[str] = None,
     seed: int = 42,
@@ -184,7 +316,7 @@ def train(
         train_bytes_seen = int(state["trainBytesSeen"])
         if metrics_path.exists():
             metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-        print(f"Resumed training from step {start_step} ({train_bytes_seen:,} bytes seen).")
+        print(f"Resumed training from step {start_step} ({train_bytes_seen:,} bytes seen).", flush=True)
 
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
@@ -217,20 +349,36 @@ def train(
             for group in optimizer.param_groups:
                 group["lr"] = base_lr * group["lr_mult"] * lr_scale
 
+            # Gently anneal boundary alignment from boundary_align_weight -> 0.2 * boundary_align_weight
+            progress = float(step) / float(max(1, max_steps))
+            align_w = boundary_align_weight * (1.0 - 0.8 * progress)
+
             optimizer.zero_grad(set_to_none=True)
             step_loss = 0.0
             last_comp_f = 0.0
             for _ in range(grad_accum):
-                x, y = train_ds.sample_batch(micro_batch, generator=rng_gen)
+                x, y, bt, bm = train_ds.sample_batch(
+                    micro_batch,
+                    generator=rng_gen,
+                    with_boundary_targets=(boundary_align_weight > 0.0),
+                )
                 x = x.to(device, non_blocking=True)
                 y = y.to(device, non_blocking=True)
+                bt_dev = bt.to(device, non_blocking=True) if bt is not None else None
+                bm_dev = bm.to(device, non_blocking=True) if bm is not None else None
                 amp_ctx = (
                     torch.amp.autocast(device_type="cuda", dtype=torch.float16)
                     if use_amp
                     else nullcontext()
                 )
                 with amp_ctx:
-                    out = model(x, targets=y)
+                    out = model(
+                        x,
+                        targets=y,
+                        boundary_targets=bt_dev,
+                        boundary_mask=bm_dev,
+                        boundary_align_weight=align_w,
+                    )
                     loss = out["loss"] / grad_accum
                 if not torch.isfinite(loss):
                     raise RuntimeError(f"Non-finite loss encountered at step {step}: {loss.item()}")
@@ -327,17 +475,18 @@ def train(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train 1-stage byte-level H-Net on GTX 1650.")
-    parser.add_argument("--data-dir", type=Path, default=Path("data"))
-    parser.add_argument("--out-dir", type=Path, default=Path("runs/toy_v1"))
+    parser = argparse.ArgumentParser(description="Train upgraded byte-level H-Net on GTX 1650.")
+    parser.add_argument("--data-dir", type=Path, default=Path("data_v2"))
+    parser.add_argument("--out-dir", type=Path, default=Path("runs/hnet_v5_pro"))
     parser.add_argument("--seq-len", type=int, default=512)
     parser.add_argument("--micro-batch", type=int, default=4)
-    parser.add_argument("--grad-accum", type=int, default=16)
-    parser.add_argument("--max-steps", type=int, default=8000)
+    parser.add_argument("--grad-accum", type=int, default=8)
+    parser.add_argument("--max-steps", type=int, default=4000)
     parser.add_argument("--lr", type=float, default=5e-4)
-    parser.add_argument("--eval-every", type=int, default=250)
-    parser.add_argument("--save-every", type=int, default=500)
+    parser.add_argument("--eval-every", type=int, default=100)
+    parser.add_argument("--save-every", type=int, default=200)
     parser.add_argument("--eval-batches", type=int, default=8)
+    parser.add_argument("--boundary-align-weight", type=float, default=0.30)
     parser.add_argument("--grad-checkpoint", action="store_true")
     parser.add_argument("--device", type=str, default=None)
     parser.add_argument("--seed", type=int, default=42)
@@ -354,6 +503,7 @@ def main() -> None:
         eval_every=args.eval_every,
         save_every=args.save_every,
         eval_batches=args.eval_batches,
+        boundary_align_weight=args.boundary_align_weight,
         grad_checkpoint=args.grad_checkpoint,
         device_str=args.device,
         seed=args.seed,
