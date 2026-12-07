@@ -46,10 +46,10 @@ export function ComposerPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="composer-heading" className="text-base font-semibold text-white">
-            Input Text &amp; Workload Presets
+            Live Text Input
           </h2>
           <p className="text-xs text-slate-400">
-            Select a sample workload or enter any text below to compare H-Net compression against standard LLM tokenization.
+            Enter your own text or select a language sample to compress in real time.
           </p>
         </div>
         <span
@@ -65,7 +65,8 @@ export function ComposerPanel({
         </span>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Language and code presets">
+      <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Language and code presets">
+        <span className="text-xs font-medium text-slate-400">Samples:</span>
         {SHOWCASE_PRESETS.map((preset) => {
           const active = activePresetId === preset.id;
           return (
@@ -87,21 +88,21 @@ export function ComposerPanel({
 
       <div className="mt-3">
         <label htmlFor="hnet-input-textarea" className="sr-only">
-          UTF-8 text input for dynamic chunk inspection
+          UTF-8 text input for DSRT-TC-01 compression
         </label>
         <textarea
           id="hnet-input-textarea"
           rows={3}
           value={text}
           onChange={(e) => onTextChange(e.target.value)}
-          placeholder="Enter English prose, code, JSON, or multilingual UTF-8 text..."
+          placeholder="Type or paste real text here (English, Hindi, Bengali, Code, JSON)..."
           className="w-full rounded-lg border border-slate-700 bg-[#0b0f17] px-3 py-2.5 font-mono text-sm text-slate-100 placeholder-slate-500 focus:border-sky-400 focus:outline-none"
         />
       </div>
 
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Perturbation toggles">
-          <span className="mr-1 text-xs font-medium text-slate-400">Input Noise:</span>
+          <span className="mr-1 text-xs font-medium text-slate-400">Noise Test:</span>
           {PERTURBATION_LABELS.map((item) => {
             const active = perturbation === item.value;
             return (
@@ -129,7 +130,7 @@ export function ComposerPanel({
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          {isAnalyzing ? "Analyzing…" : "Analyze Compression"}
+          {isAnalyzing ? "Compressing…" : "Compress & Compare"}
         </button>
       </div>
     </section>

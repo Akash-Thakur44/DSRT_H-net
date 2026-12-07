@@ -7,15 +7,13 @@ import { ComposerPanel } from "@/components/ComposerPanel";
 import { HeaderBar } from "@/components/HeaderBar";
 import { LlmApiPanel } from "@/components/LlmApiPanel";
 import { PerturbationDeltaCard } from "@/components/PerturbationDeltaCard";
-import { TelemetryPanel } from "@/components/TelemetryPanel";
+import { TelemetryPanel, type LiveSessionRun } from "@/components/TelemetryPanel";
 import type {
   HnetInspectResult,
-  HnetTelemetry,
   ModelManifest,
   PerturbationKind,
-  TrainingMetricPoint,
 } from "@/contracts/hnet";
-import { FIXTURE_MANIFEST, FIXTURE_TRAINING_METRICS } from "@/lib/fixture";
+import { FIXTURE_MANIFEST } from "@/lib/fixture";
 import { getRuntimeMode, HnetClient } from "@/lib/hnet-client";
 import { LLM_PROVIDERS, type LlmModelOption, type LlmProviderId } from "@/lib/llm-providers";
 import type { LlmInspectComparison, VaultStatusMap } from "@/lib/llm-types";
@@ -29,17 +27,16 @@ export default function HomePage() {
   const inspectSeqRef = useRef(0);
 
   const [manifest, setManifest] = useState<ModelManifest>(FIXTURE_MANIFEST);
-  const [trainingMetrics, setTrainingMetrics] = useState<TrainingMetricPoint[]>(FIXTURE_TRAINING_METRICS);
   const [inspectReady, setInspectReady] = useState(mode === "fixture");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [activePresetId, setActivePresetId] = useState<string | null>(SHOWCASE_PRESETS[0].id);
-  const [text, setText] = useState<string>(SHOWCASE_PRESETS[0].text);
+  // Start clean with zero pre-filled text or pre-calculated results
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [text, setText] = useState<string>("");
   const [perturbation, setPerturbation] = useState<PerturbationKind>("none");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [inspectResult, setInspectResult] = useState<HnetInspectResult | null>(null);
-  const [presetBenchmarks, setPresetBenchmarks] = useState<Record<string, HnetTelemetry>>({});
-  const [isBenchmarking, setIsBenchmarking] = useState(false);
+  const [sessionRuns, setSessionRuns] = useState<LiveSessionRun[]>([]);
 
   // LLM API baseline state (keys stored server-side via /api/llm/keys)
   const [baselineMode, setBaselineMode] = useState<"local_bpe" | "llm_api">("local_bpe");
@@ -58,6 +55,39 @@ export default function HomePage() {
   const [llmInspectError, setLlmInspectError] = useState<string | null>(null);
 
   const byteLength = useMemo(() => utf8Encoder.encode(text).length, [text]);
+
+  const recordLiveRun = useCallback(
+    (res: HnetInspectResult, presetId: string | null, llmData: LlmInspectComparison | null) => {
+      const preset = presetId ? SHOWCASE_PRESETS.find((p) => p.id === presetId) : null;
+      const label = preset ? preset.shortLabel : res.perturbationApplied !== "none" ? res.perturbationApplied : "Custom";
+      const baselineTokens = llmData ? llmData.tokenCount : res.telemetry.bpeTokenCount;
+      const baselineLabel = llmData ? llmData.providerLabel : "BPE";
+      const gain =
+        res.telemetry.hnetChunkCount > 0 ? baselineTokens / res.telemetry.hnetChunkCount : 0;
+
+      const entry: LiveSessionRun = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        label,
+        preview: res.evaluatedText,
+        totalBytes: res.telemetry.totalBytes,
+        dsrtChunks: res.telemetry.hnetChunkCount,
+        baselineTokens,
+        baselineLabel,
+        compressionGain: gain,
+        bypassPercent: res.telemetry.mainBypassPercent,
+        computeSavingsPercent: res.telemetry.estimatedComputeSavingsPercent,
+        latencyMs: res.telemetry.inferenceLatencyMs,
+      };
+
+      setSessionRuns((prev) => {
+        const filtered = prev.filter(
+          (item) => !(item.preview === entry.preview && item.baselineLabel === entry.baselineLabel),
+        );
+        return [entry, ...filtered].slice(0, 12);
+      });
+    },
+    [],
+  );
 
   const refreshVaultStatus = useCallback(async () => {
     try {
@@ -148,8 +178,10 @@ export default function HomePage() {
       targetPerturb: PerturbationKind,
       overrideModel?: string,
       overrideProvider?: LlmProviderId,
-    ) => {
-      if (!targetText.trim()) return;
+      presetIdForLog?: string | null,
+      latestLocalResult?: HnetInspectResult | null,
+    ): Promise<LlmInspectComparison | null> => {
+      if (!targetText.trim()) return null;
       const activeProvider = overrideProvider ?? selectedProvider;
       let activeModel = overrideModel ?? selectedModel;
 
@@ -179,24 +211,62 @@ export default function HomePage() {
         if (!res.ok) {
           throw new Error(data.error || "LLM inspect failed");
         }
-        setLlmInspect(data as LlmInspectComparison);
+        const parsed = data as LlmInspectComparison;
+        setLlmInspect(parsed);
+        const localRes = latestLocalResult ?? inspectResult;
+        if (localRes) {
+          recordLiveRun(localRes, presetIdForLog ?? activePresetId, parsed);
+        }
+        return parsed;
       } catch (err) {
         setLlmInspectError(err instanceof Error ? err.message : String(err));
+        return null;
       } finally {
         setIsMeasuringLlm(false);
       }
     },
-    [apiKeyDraft, saveKeyInternal, selectedModel, selectedProvider],
+    [activePresetId, apiKeyDraft, inspectResult, recordLiveRun, saveKeyInternal, selectedModel, selectedProvider],
+  );
+
+  const runInspect = useCallback(
+    async (
+      targetText: string,
+      targetPerturb: PerturbationKind,
+      presetId: string | null,
+    ): Promise<HnetInspectResult | null> => {
+      const client = clientRef.current;
+      if (!client || targetText.trim().length === 0) return null;
+      const seq = ++inspectSeqRef.current;
+      setIsAnalyzing(true);
+      setErrorMsg(null);
+      try {
+        const res = await client.inspect({ text: targetText, perturbation: targetPerturb, seed: 42 });
+        if (seq !== inspectSeqRef.current) return null;
+        setInspectResult(res);
+        setInspectReady(true);
+        recordLiveRun(res, presetId, null);
+        return res;
+      } catch (err) {
+        if (seq !== inspectSeqRef.current) return null;
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+        return null;
+      } finally {
+        if (seq === inspectSeqRef.current) {
+          setIsAnalyzing(false);
+        }
+      }
+    },
+    [recordLiveRun],
   );
 
   const handleSaveKey = useCallback(
     async (provider: LlmProviderId, apiKey: string) => {
       const saved = await saveKeyInternal(provider, apiKey);
       if (saved.ok && text.trim()) {
-        await measureWithLlmApi(text, perturbation, saved.modelToUse, provider);
+        await measureWithLlmApi(text, perturbation, saved.modelToUse, provider, activePresetId);
       }
     },
-    [measureWithLlmApi, perturbation, saveKeyInternal, text],
+    [activePresetId, measureWithLlmApi, perturbation, saveKeyInternal, text],
   );
 
   const handleDeleteKey = useCallback(async (provider: LlmProviderId) => {
@@ -220,51 +290,6 @@ export default function HomePage() {
     }
   }, []);
 
-  const runInspect = useCallback(
-    async (targetText: string, targetPerturb: PerturbationKind, presetId: string | null) => {
-      const client = clientRef.current;
-      if (!client || targetText.trim().length === 0) return;
-      const seq = ++inspectSeqRef.current;
-      setIsAnalyzing(true);
-      setErrorMsg(null);
-      try {
-        const res = await client.inspect({ text: targetText, perturbation: targetPerturb, seed: 42 });
-        if (seq !== inspectSeqRef.current) return;
-        setInspectResult(res);
-        setInspectReady(true);
-        if (presetId && targetPerturb === "none") {
-          setPresetBenchmarks((prev) => ({ ...prev, [presetId]: res.telemetry }));
-        }
-      } catch (err) {
-        if (seq !== inspectSeqRef.current) return;
-        setErrorMsg(err instanceof Error ? err.message : String(err));
-      } finally {
-        if (seq === inspectSeqRef.current) {
-          setIsAnalyzing(false);
-        }
-      }
-    },
-    [],
-  );
-
-  const runBenchmarkAll = useCallback(async () => {
-    const client = clientRef.current;
-    if (!client) return;
-    setIsBenchmarking(true);
-    try {
-      const updates: Record<string, HnetTelemetry> = {};
-      for (const preset of SHOWCASE_PRESETS) {
-        const res = await client.inspect({ text: preset.text, perturbation: "none", seed: 42 });
-        updates[preset.id] = res.telemetry;
-      }
-      setPresetBenchmarks((prev) => ({ ...prev, ...updates }));
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsBenchmarking(false);
-    }
-  }, []);
-
   useEffect(() => {
     const client = new HnetClient(mode);
     clientRef.current = client;
@@ -276,11 +301,8 @@ export default function HomePage() {
         const info = await client.init();
         if (cancelled) return;
         setManifest(info.manifest);
-        setTrainingMetrics(info.trainingMetrics);
-        await runInspect(SHOWCASE_PRESETS[0].text, "none", SHOWCASE_PRESETS[0].id);
-        if (!cancelled) {
-          await runBenchmarkAll();
-        }
+        // Mark runtime ready without running any pre-calculated filler inputs
+        setInspectReady(true);
       } catch (err) {
         if (!cancelled) {
           setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -293,32 +315,40 @@ export default function HomePage() {
       client.dispose();
       clientRef.current = null;
     };
-  }, [mode, refreshVaultStatus, runBenchmarkAll, runInspect]);
+  }, [mode, refreshVaultStatus]);
+
+  const triggerCombinedAnalysis = async (
+    targetText: string,
+    targetPerturb: PerturbationKind,
+    presetId: string | null,
+  ) => {
+    const localRes = await runInspect(targetText, targetPerturb, presetId);
+    if (
+      localRes &&
+      baselineMode === "llm_api" &&
+      (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4)
+    ) {
+      await measureWithLlmApi(targetText, targetPerturb, undefined, undefined, presetId, localRes);
+    }
+  };
 
   const handleSelectPreset = (presetId: string) => {
     const found = SHOWCASE_PRESETS.find((p) => p.id === presetId);
     if (!found) return;
     setActivePresetId(found.id);
     setText(found.text);
-    void runInspect(found.text, perturbation, found.id);
-    if (baselineMode === "llm_api" && (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4)) {
-      void measureWithLlmApi(found.text, perturbation);
-    }
+    void triggerCombinedAnalysis(found.text, perturbation, found.id);
   };
 
   const handleSelectPerturbation = (kind: PerturbationKind) => {
     setPerturbation(kind);
-    void runInspect(text, kind, activePresetId);
-    if (baselineMode === "llm_api" && (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4)) {
-      void measureWithLlmApi(text, kind);
+    if (text.trim()) {
+      void triggerCombinedAnalysis(text, kind, activePresetId);
     }
   };
 
   const handleAnalyzeClick = () => {
-    void runInspect(text, perturbation, activePresetId);
-    if (baselineMode === "llm_api" && (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4)) {
-      void measureWithLlmApi(text, perturbation);
-    }
+    void triggerCombinedAnalysis(text, perturbation, activePresetId);
   };
 
   return (
@@ -353,7 +383,7 @@ export default function HomePage() {
               setLlmInspectError(null);
             } else {
               void refreshModelsForProvider(selectedProvider, true);
-              if (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4) {
+              if (text.trim() && (vaultStatus?.[selectedProvider]?.configured || apiKeyDraft.trim().length >= 4)) {
                 void measureWithLlmApi(text, perturbation);
               }
             }
@@ -408,10 +438,8 @@ export default function HomePage() {
         <TelemetryPanel
           telemetry={inspectResult?.telemetry ?? null}
           llmInspect={baselineMode === "llm_api" ? llmInspect : null}
-          presetBenchmarks={presetBenchmarks}
-          isBenchmarking={isBenchmarking}
-          trainingMetrics={trainingMetrics}
-          onBenchmarkAll={() => void runBenchmarkAll()}
+          sessionRuns={sessionRuns}
+          onClearHistory={() => setSessionRuns([])}
         />
       </main>
     </div>

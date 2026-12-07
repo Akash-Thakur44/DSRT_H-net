@@ -23,7 +23,7 @@ export function PerturbationDeltaCard({ result, llmInspect }: PerturbationDeltaC
   const clean = result.cleanBaselineTelemetry;
   const perturbed = result.telemetry;
   const bpeDelta = formatDeltaPct(clean.bpeTokenCount, perturbed.bpeTokenCount);
-  const hnetDelta = formatDeltaPct(clean.hnetChunkCount, perturbed.hnetChunkCount);
+  const dsrtDelta = formatDeltaPct(clean.hnetChunkCount, perturbed.hnetChunkCount);
 
   const hasLlmDelta =
     llmInspect && typeof llmInspect.cleanTokenCount === "number" && llmInspect.cleanTokenCount > 0;
@@ -44,7 +44,7 @@ export function PerturbationDeltaCard({ result, llmInspect }: PerturbationDeltaC
             Noise &amp; Typo Compression Stability ({result.perturbationApplied})
           </h2>
           <p className="mt-0.5 text-xs text-amber-200/80">
-            Clean baseline vs. noisy input: standard tokenizers inflate rapidly when words break, while H-Net maintains compact chunks.
+            Clean vs. noisy text: standard LLM tokenizers inflate sharply when words deform, while DSRT-TC-01 remains compact.
           </p>
 
           <div className={`mt-3 grid grid-cols-1 gap-3 ${hasLlmDelta ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
@@ -73,9 +73,9 @@ export function PerturbationDeltaCard({ result, llmInspect }: PerturbationDeltaC
             ) : null}
 
             <div className="rounded-lg border border-slate-700 bg-[#0b0f17] p-3">
-              <div className="text-xs font-medium text-slate-400">H-Net Chunk Stability</div>
+              <div className="text-xs font-medium text-slate-400">DSRT-TC-01 Chunk Change</div>
               <div className="mt-1 flex items-baseline justify-between">
-                <span className="font-mono text-xl font-bold text-emerald-300">{hnetDelta}</span>
+                <span className="font-mono text-xl font-bold text-emerald-300">{dsrtDelta}</span>
                 <span className="font-mono text-xs text-slate-300">
                   {clean.hnetChunkCount} → {perturbed.hnetChunkCount} chunks
                 </span>

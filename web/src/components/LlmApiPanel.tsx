@@ -72,10 +72,10 @@ export function LlmApiPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="llm-api-heading" className="text-sm font-semibold text-white sm:text-base">
-            LLM Benchmark Baseline
+            Comparison Baseline
           </h2>
           <p className="text-xs text-slate-400">
-            Compare H-Net chunks against standard offline BPE or live tokenizers from OpenRouter, Gemini, Claude, ChatGPT, and Groq.
+            Benchmark DSRT-TC-01 against standard offline BPE or live tokenizers from OpenRouter, Gemini, Claude, ChatGPT, and Groq.
           </p>
         </div>
 

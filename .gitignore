@@ -4,6 +4,7 @@ training/__pycache__/
 training/**/__pycache__/
 training/.pytest_cache/
 training/data/
+training/data_v2/
 training/runs/
 *.pyc
 

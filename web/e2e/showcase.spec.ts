@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("DSRT AI — Noitra V5 Dynamic Token Compression", () => {
-  test("H05/H09/H10: renders Visualizer & Telemetry, presets, perturbations, zero external egress", async ({
+test.describe("DSRT AI — DSRT-TC-01 Token Compressor", () => {
+  test("H05/H09/H10: starts clean with zero pre-calculations, runs real-time English/Hindi/Bengali compression, zero external egress", async ({
     page,
   }) => {
     const externalRequests: string[] = [];
@@ -21,29 +21,23 @@ test.describe("DSRT AI — Noitra V5 Dynamic Token Compression", () => {
 
     await page.goto("/");
 
-    // Header & metadata
-    await expect(page.getByText("DSRT AI — Noitra V5 Dynamic Token Compression")).toBeVisible();
-    await expect(page.getByTestId("runtime-mode-badge")).toContainText(/In-Browser ONNX INT8|Fixture Mode/);
-    await expect(page.getByTestId("model-metadata-pill")).toBeVisible();
+    // Header & clean empty initial state (no pre-calculated rows or filler text)
+    await expect(page.getByText("DSRT AI — DSRT-TC-01 Token Compressor")).toBeVisible();
+    await expect(page.getByTestId("runtime-mode-badge")).toContainText(/DSRT-TC-01 • Local Runtime Ready|Fixture Mode/);
+    await expect(page.getByTestId("model-metadata-pill")).toContainText("DSRT-TC-01");
+    await expect(page.getByTestId("live-comparison-row")).toHaveCount(0);
 
-    // Wait for initial inspection results in Visualizer & Telemetry
+    // Run real-time English, Hindi, and Bengali compressions
+    await page.getByRole("button", { name: "English Prose" }).click();
     await expect(page.getByTestId("hnet-chunk-pill").first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("bpe-token-pill").first()).toBeVisible();
     await expect(page.getByTestId("kpi-chunks-vs-bpe")).toBeVisible();
     await expect(page.getByTestId("kpi-bypass-percent")).toBeVisible();
     await expect(page.getByTestId("kpi-compute-savings")).toBeVisible();
 
-    // Byte-Grid Inspector toggle open & close
-    await page.getByRole("button", { name: /Show Byte-Grid Inspector/i }).click();
-    await expect(page.getByTestId("byte-grid-inspector")).toBeVisible();
-    await page.getByRole("button", { name: /Hide Byte-Grid Inspector/i }).click();
-    await expect(page.getByTestId("byte-grid-inspector")).toBeHidden();
+    await page.getByRole("button", { name: "Bengali (UTF-8)" }).click();
+    await expect(page.getByTestId("hnet-chunks-track")).toContainText("বা");
 
-    // Exercise all presets + verify Hindi UTF-8 reconstruction (H05)
-    for (const presetLabel of ["Python Code", "JSON Payload", "Bengali (UTF-8)", "Chinese (UTF-8)", "Hindi (UTF-8)"]) {
-      await page.getByRole("button", { name: presetLabel }).click();
-      await expect(page.getByTestId("hnet-chunk-pill").first()).toBeVisible();
-    }
+    await page.getByRole("button", { name: "Hindi (UTF-8)" }).click();
     await expect(page.getByTestId("hnet-chunks-track")).toContainText("भ");
     const chunkTexts = await page
       .locator('[data-testid="hnet-chunk-pill"]')
@@ -52,21 +46,24 @@ test.describe("DSRT AI — Noitra V5 Dynamic Token Compression", () => {
     expect(joinedHindi).toContain("भारत");
     expect(joinedHindi).not.toContain("\uFFFD");
 
-    // Perturbation pills -> Noise & Typo Compression Stability card expands and collapses
+    // Live Comparison Log now holds 3 real runs (English, Bengali, Hindi)
+    await expect(page.getByTestId("live-comparison-row")).toHaveCount(3);
+
+    // Byte-Grid Inspector toggle open & close
+    await page.getByRole("button", { name: /Inspect Bytes/i }).click();
+    await expect(page.getByTestId("byte-grid-inspector")).toBeVisible();
+    await page.getByRole("button", { name: /Hide Byte Grid/i }).click();
+    await expect(page.getByTestId("byte-grid-inspector")).toBeHidden();
+
+    // Perturbation pills -> Noise & Typo Stability card expands and collapses
     await page.getByRole("button", { name: "Remove Spaces" }).click();
     await expect(page.getByTestId("perturbation-delta-card")).toBeVisible({ timeout: 15_000 });
-    await page.getByRole("button", { name: "Random Case" }).click();
-    await expect(page.getByTestId("perturbation-delta-card")).toContainText("random_case");
     await page.getByRole("button", { name: "None" }).click();
     await expect(page.getByTestId("perturbation-delta-card")).toBeHidden();
 
-    // Benchmark All Presets & Training Convergence Curve toggle
-    await page.getByRole("button", { name: "Benchmark All Presets" }).click();
-    await expect(page.getByRole("button", { name: "Benchmark All Presets" })).toBeEnabled({ timeout: 30_000 });
-    await page.getByRole("button", { name: /Training Convergence Curve/i }).click();
-    await expect(page.getByTestId("training-convergence-chart")).toBeVisible();
-    await page.getByRole("button", { name: /Training Convergence Curve/i }).click();
-    await expect(page.getByTestId("training-convergence-chart")).toBeHidden();
+    // Clear History button empties log
+    await page.getByRole("button", { name: /Clear Log/i }).click();
+    await expect(page.getByTestId("live-comparison-row")).toHaveCount(0);
 
     // H09: Zero external network egress in offline mode
     expect(externalRequests).toEqual([]);
@@ -100,6 +97,7 @@ test.describe("DSRT AI — Noitra V5 Dynamic Token Compression", () => {
     });
 
     await page.goto("/");
+    await page.getByRole("button", { name: "English Prose" }).click();
     await expect(page.getByTestId("hnet-chunk-pill").first()).toBeVisible({ timeout: 30_000 });
 
     // Switching to Live LLM API auto-opens API Key Vault when unconfigured
@@ -137,11 +135,10 @@ test.describe("DSRT AI — Noitra V5 Dynamic Token Compression", () => {
     expect(vaultResp.json.providers.openrouter.source).toBe("session");
     expect(JSON.stringify(vaultResp.json)).not.toContain(dummySecret);
 
-    // Perturbation in Live LLM API mode displays API Token Inflation card
     await page.getByRole("button", { name: "Remove Spaces" }).click();
     await expect(page.getByTestId("perturbation-delta-card")).toContainText("OpenRouter API Token Inflation");
 
-    await page.getByRole("button", { name: "Clear" }).click();
+    await page.getByTestId("llm-api-vault").getByRole("button", { name: "Clear" }).click();
     await expect(page.getByTestId("llm-key-status-msg")).toContainText("Cleared OpenRouter key");
   });
 });

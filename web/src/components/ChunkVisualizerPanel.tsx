@@ -35,8 +35,16 @@ export function ChunkVisualizerPanel({
 
   if (!result) {
     return (
-      <section className="rounded-xl border border-slate-800 bg-[#121826] p-5 text-sm text-slate-400">
-        Running Dynamic Chunking analysis…
+      <section
+        aria-labelledby="visualizer-heading"
+        className="rounded-xl border border-slate-800 bg-[#121826] p-5"
+      >
+        <h2 id="visualizer-heading" className="text-base font-semibold text-white">
+          Live Byte-to-Chunk Visualizer
+        </h2>
+        <p className="mt-1 text-xs text-slate-400">
+          Enter text above or select a language sample and click <strong className="text-slate-200">Compress &amp; Compare</strong> to view live tokenization in real time.
+        </p>
       </section>
     );
   }
@@ -59,12 +67,12 @@ export function ChunkVisualizerPanel({
             </h2>
             {stepReductionPct > 0 ? (
               <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-xs font-medium text-emerald-200">
-                {stepReductionPct}% fewer steps than {refLabel} ({result.hnetChunks.length} vs {refCount})
+                {stepReductionPct}% fewer units than {refLabel} ({result.hnetChunks.length} vs {refCount})
               </span>
             ) : null}
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            H-Net groups raw UTF-8 bytes into variable-length chunks dynamically; standard LLMs slice text into fixed tokens.
+            DSRT-TC-01 groups raw UTF-8 bytes into compact semantic chunks; standard LLMs slice text into fixed tokens.
           </p>
         </div>
 
@@ -80,7 +88,7 @@ export function ChunkVisualizerPanel({
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           )}
           <Layers className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-          {showByteGrid ? "Hide Byte-Grid Inspector" : "Show Byte-Grid Inspector"}
+          {showByteGrid ? "Hide Byte Grid" : "Inspect Bytes"}
         </button>
       </div>
 
@@ -93,14 +101,14 @@ export function ChunkVisualizerPanel({
         </div>
       ) : null}
 
-      {/* Track A: H-Net Dynamic Chunks */}
+      {/* Track A: DSRT-TC-01 Compressed Chunks */}
       <div className="mt-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-sky-300">
-            H-Net Dynamic Chunks — {result.hnetChunks.length} chunks • {result.telemetry.bytesPerChunk} bytes/chunk
+            DSRT-TC-01 Chunks — {result.hnetChunks.length} chunks • {result.telemetry.bytesPerChunk} bytes/chunk
           </span>
           <span className="text-slate-400">
-            {result.telemetry.mainBypassPercent.toFixed(1)}% of bytes skip heavy Transformer layers
+            {result.telemetry.mainBypassPercent.toFixed(1)}% of bytes skip heavy model layers
           </span>
         </div>
         <div
@@ -113,7 +121,7 @@ export function ChunkVisualizerPanel({
               key={`${chunk.chunkIndex}-${chunk.startByte}`}
               data-testid="hnet-chunk-pill"
               data-chunk-text={chunk.text}
-              title={`Chunk #${chunk.chunkIndex} | bytes [${chunk.startByte}, ${chunk.endByte}) | p_t=${chunk.boundaryProb.toFixed(2)}`}
+              title={`Chunk #${chunk.chunkIndex} | bytes [${chunk.startByte}, ${chunk.endByte}) | p=${chunk.boundaryProb.toFixed(2)}`}
               className={`inline-flex items-baseline gap-1 rounded border px-1.5 py-0.5 font-mono text-xs ${
                 CHUNK_PALETTE[idx % CHUNK_PALETTE.length]
               }`}
@@ -138,7 +146,7 @@ export function ChunkVisualizerPanel({
           className="mt-3 rounded-lg border border-slate-800 bg-[#0b0f17] p-3"
         >
           <div className="mb-2 text-xs font-medium text-slate-300">
-            Per-Byte Boundary Confidence Grid (p_t ∈ [0, 1], boundary triggered when b_t = 1)
+            Byte-Level Boundary Confidence (boundary triggered when p ≥ 0.50)
           </div>
           <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8 md:grid-cols-12 lg:grid-cols-16">
             {result.bytes.map((b) => (
@@ -162,7 +170,7 @@ export function ChunkVisualizerPanel({
                 </div>
                 <div className="mt-0.5 flex items-center justify-between text-[9px] text-slate-400">
                   <span>p={b.boundaryProb.toFixed(2)}</span>
-                  <span>{b.isBoundary ? "b=1" : "b=0"}</span>
+                  <span>{b.isBoundary ? "cut" : "skip"}</span>
                 </div>
               </div>
             ))}
@@ -196,7 +204,7 @@ export function ChunkVisualizerPanel({
               {isMeasuringLlm ? "Measuring via API…" : "Measure with LLM API"}
             </button>
           ) : (
-            <span className="text-slate-400">Fixed static vocabulary • 0% layer bypass</span>
+            <span className="text-slate-400">Fixed vocabulary • 0% compute skipped</span>
           )}
         </div>
 
